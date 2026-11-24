@@ -53,7 +53,9 @@ interface UseDiagramToolHandlersParams {
     onFetchChart: (saveToHistory?: boolean) => Promise<string>
     onExport: () => void
     /** Excalidraw canvas mode: load a scene spec, returns error or null */
-    onDisplayExcalidraw?: (sceneJson: string) => string | null
+    onDisplayExcalidraw?: (
+        sceneJson: string,
+    ) => string | null | Promise<string | null>
     /** Active canvas mode - guards draw.io tools from firing on Excalidraw */
     canvasMode?: "drawio" | "excalidraw"
     captureValidationPng?: () => Promise<string | null>
@@ -147,11 +149,11 @@ export function useDiagramToolHandlers({
         } else if (toolCall.toolName === "append_diagram") {
             handleAppendDiagram(toolCall, addToolOutput)
         } else if (toolCall.toolName === "display_excalidraw") {
-            handleDisplayExcalidraw(toolCall, addToolOutput)
+            await handleDisplayExcalidraw(toolCall, addToolOutput)
         }
     }
 
-    const handleDisplayExcalidraw = (
+    const handleDisplayExcalidraw = async (
         toolCall: ToolCall,
         addToolOutput: AddToolOutputFn,
     ) => {
@@ -178,7 +180,7 @@ export function useDiagramToolHandlers({
             })
             return
         }
-        const error = onDisplayExcalidraw(
+        const error = await onDisplayExcalidraw(
             JSON.stringify({ elements, appState }),
         )
         if (error) {

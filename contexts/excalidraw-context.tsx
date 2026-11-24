@@ -17,9 +17,10 @@ interface ExcalidrawContextType {
     elementsRef: React.MutableRefObject<ConvertedElement[]>
     /**
      * Load a scene from a spec (array or {elements}) or full .excalidraw JSON.
+     * Runs Excalidraw's restoreElements validation before committing.
      * Returns an error string, or null on success.
      */
-    loadExcalidrawScene: (input: string) => string | null
+    loadExcalidrawScene: (input: string) => Promise<string | null>
     /** Replace the whole scene with given elements (internal use) */
     applyElements: (elements: ConvertedElement[]) => void
     /** Clear the canvas */
@@ -52,7 +53,7 @@ export function ExcalidrawProvider({
     }, [])
 
     const loadExcalidrawScene = useCallback(
-        (input: string): string | null => {
+        async (input: string): Promise<string | null> => {
             let parsedElements: ConvertedElement[] | null
             if (isExcalidrawJson(input)) {
                 try {
@@ -71,14 +72,23 @@ export function ExcalidrawProvider({
                 return "Invalid Excalidraw element spec: elements must be an array of {type: rectangle|ellipse|diamond|text|arrow|line, x, y, ...}"
             }
 
-            applyElements(parsedElements)
-            // Push into the live editor (no-op when canvas not mounted).
-            // Cast is safe: Excalidraw's restore pass fills missing fields at runtime.
-            apiRef.current?.updateScene({
-                elements: parsedElements as unknown as Parameters<
-                    ExcalidrawImperativeAPI["updateScene"]
-                >[0]["elements"],
-            })
+            // CRITICAL: raw generated elements are missing many internal fields;
+            // passing them to updateScene as-is gets them silently dropped
+            // (blank canvas). restoreElements fills/validates everything.
+            const { restoreElements } = await import("@excalidraw/excalidraw")
+            const restored = restoreElements(
+                parsedElements as unknown as Parameters<
+                    typeof restoreElements
+                >[0],
+                null,
+            )
+            if (!restored || restored.length === 0) {
+                return "All elements failed Excalidraw validation."
+            }
+
+            applyElements(restored)
+            // Push into the live editor (no-op when canvas not mounted)
+            apiRef.current?.updateScene({ elements: restored })
             return null
         },
         [applyElements],

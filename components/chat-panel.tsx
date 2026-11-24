@@ -617,7 +617,7 @@ export default function ChatPanel({
                 diagramHistory,
             }
         },
-        [diagramHistory, getThumbnailSvg],
+        [diagramHistory, getThumbnailSvg, canvasMode, getSceneJson],
     )
 
     // Restore messages and XML snapshots from session manager on mount

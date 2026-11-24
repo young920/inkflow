@@ -240,6 +240,8 @@ async function handleChatRequest(req: Request): Promise<Response> {
 
     // Read minimal style preference from header
     const minimalStyle = req.headers.get("x-minimal-style") === "true"
+    // Sketch UI mode (draw.io theme toggle) also switches generated XML to hand-drawn style
+    const sketchStyle = req.headers.get("x-sketch-style") === "true"
 
     console.log(
         `[Client Overrides] provider: ${clientOverrides.provider}, modelId: ${clientOverrides.modelId}`,
@@ -261,7 +263,7 @@ async function handleChatRequest(req: Request): Promise<Response> {
     )
 
     // Get the appropriate system prompt based on model (extended for Opus/Haiku 4.5)
-    const systemMessage = getSystemPrompt(modelId, minimalStyle)
+    const systemMessage = getSystemPrompt(modelId, minimalStyle, sketchStyle)
     const finalSystemMessage = customSystemMessage
         ? `${systemMessage}\n\n## Custom Instructions\n${customSystemMessage}`
         : systemMessage

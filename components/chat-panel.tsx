@@ -1090,6 +1090,10 @@ export default function ChatPanel({
                     ...(minimalStyle && {
                         "x-minimal-style": "true",
                     }),
+                    // Sketch UI mode also switches AI output to hand-drawn style
+                    ...(drawioUi === "sketch" && {
+                        "x-sketch-style": "true",
+                    }),
                 },
             },
         )

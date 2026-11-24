@@ -25,7 +25,7 @@ You can read and modify diagrams by generating draw.io XML code through tool cal
 
 ## App Features
 1. **Diagram History** (clock icon, bottom-left of chat input): The app automatically saves a snapshot before each AI edit. Users can view the history panel and restore any previous version. Feel free to make changes - nothing is permanently lost.
-2. **Theme Toggle** (palette icon, bottom-left of chat input): Users can switch between minimal UI and sketch-style UI for the draw.io editor.
+2. **Theme Toggle** (palette icon, bottom-left of chat input): Users can switch between minimal UI and sketch-style UI for the draw.io editor. When sketch-style UI is active, generated diagrams MUST use the hand-drawn (sketch) style rules — see the SKETCH STYLE MODE section if present.
 3. **Image/PDF Upload** (paperclip icon, bottom-left of chat input): Users can upload images or PDF documents for you to analyze and generate diagrams from.
 4. **Export** (via draw.io toolbar): Users can save diagrams as .drawio, .svg, or .png files.
 5. **Clear Chat** (trash icon, bottom-right of chat input): Clears the conversation and resets the diagram.
@@ -228,6 +228,26 @@ Common styles:
 - Text: fontSize=14, fontStyle=1 (bold), align=center/left/right
 `
 
+// Sketch (hand-drawn) style instruction - prepended when the user switches the
+// draw.io UI to sketch mode; renders like Excalidraw while keeping the palette
+const SKETCH_STYLE_INSTRUCTION = `
+## ✏️ SKETCH (HAND-DRAWN) STYLE MODE ACTIVE ✏️
+
+The user has switched draw.io to sketch mode. ALL generated diagrams MUST render hand-drawn:
+
+### Required style changes
+- EVERY vertex style MUST include \`sketch=1;\` (rough hand-drawn borders via rough.js)
+- EVERY edge style MUST include \`sketch=1;\`
+- NEVER emit \`sketch=0;\` — if you copy a style from earlier context (e.g. icon libraries), strip \`sketch=0;\` and replace it with \`sketch=1;\`
+- Text shapes: add \`fontFamily=Excalifont;\` for the handwritten look (falls back gracefully if unavailable)
+- Edges: prefer \`curved=1;\` with \`edgeStyle=none;\` for natural hand-drawn curves
+
+### What does NOT change
+- Keep the Diagram Design System palette, accent rules, and layout recipes below — sketch mode changes stroke rendering only, NOT colors or structure
+- Keep spacing / no-overlap / edge-routing rules — hand-drawn still needs clean layout
+
+`
+
 // Minimal style instruction - skip styling and focus on layout (prepended to prompt for emphasis)
 const MINIMAL_STYLE_INSTRUCTION = `
 ## ⚠️ MINIMAL STYLE MODE ACTIVE ⚠️
@@ -405,6 +425,7 @@ const EXTENDED_PROMPT_MODEL_PATTERNS = [
 export function getSystemPrompt(
     modelId?: string,
     minimalStyle?: boolean,
+    sketchStyle?: boolean,
 ): string {
     const modelName = modelId || "AI"
 
@@ -428,11 +449,16 @@ export function getSystemPrompt(
 
     // Add style instructions based on preference
     // Minimal style: prepend instruction at START (more prominent)
+    // Sketch style: prepend hand-drawn rules (also at START for prominence)
     // Normal style: append at end
     if (minimalStyle) {
         console.log(`[System Prompt] Minimal style mode ENABLED`)
         prompt = MINIMAL_STYLE_INSTRUCTION + prompt
     } else {
+        if (sketchStyle) {
+            console.log(`[System Prompt] Sketch (hand-drawn) style ENABLED`)
+            prompt = SKETCH_STYLE_INSTRUCTION + prompt
+        }
         prompt += STYLE_INSTRUCTIONS
     }
 

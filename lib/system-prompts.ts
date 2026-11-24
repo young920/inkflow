@@ -239,7 +239,7 @@ The user has switched draw.io to sketch mode. ALL generated diagrams MUST render
 - EVERY vertex style MUST include \`sketch=1;\` (rough hand-drawn borders via rough.js)
 - EVERY edge style MUST include \`sketch=1;\`
 - NEVER emit \`sketch=0;\` — if you copy a style from earlier context (e.g. icon libraries), strip \`sketch=0;\` and replace it with \`sketch=1;\`
-- Text shapes: add \`fontFamily=Excalifont;\` for the handwritten look (falls back gracefully if unavailable)
+- Text shapes: add \`fontFamily=Excalifont;\` for Latin-only labels. For labels containing Chinese characters use \`fontFamily=KaiTi;\` instead — Excalifont has no CJK glyphs and would fall back to a plain non-handwritten font
 - Edges: prefer \`curved=1;\` with \`edgeStyle=none;\` for natural hand-drawn curves
 
 ### What does NOT change

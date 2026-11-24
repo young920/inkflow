@@ -6,6 +6,7 @@ import type { DrawIoEmbedRef } from "react-drawio"
 import { toast } from "sonner"
 import type { ExportFormat } from "@/components/save-dialog"
 import { getApiEndpoint } from "@/lib/base-path"
+import { applySketchStyle } from "@/lib/sketch-style"
 import {
     extractDiagramXML,
     isRealDiagram,
@@ -205,6 +206,15 @@ export function DiagramProvider({ children }: { children: React.ReactNode }) {
                 )
                 xmlToLoad = validation.fixed
             }
+        }
+
+        // Sketch UI mode: force hand-drawn rendering on every cell + CJK
+        // handwriting font, regardless of what the model emitted
+        if (
+            typeof window !== "undefined" &&
+            localStorage.getItem("drawio-theme") === "sketch"
+        ) {
+            xmlToLoad = applySketchStyle(xmlToLoad)
         }
 
         // Keep chartXML in sync even when diagrams are injected (e.g., display_diagram tool)

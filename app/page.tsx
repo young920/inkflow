@@ -15,7 +15,11 @@ export default async function RootPage() {
         negotiatorHeaders[key] = value
     })
 
-    const locales: string[] = [...i18n.locales]
+    // Default locale first so wildcard/absent Accept-Language resolves to it
+    const locales: string[] = [
+        i18n.defaultLocale,
+        ...i18n.locales.filter((l) => l !== i18n.defaultLocale),
+    ]
     const languages = new Negotiator({
         headers: negotiatorHeaders,
     }).languages(locales)

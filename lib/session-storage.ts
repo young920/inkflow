@@ -336,3 +336,83 @@ export async function migrateFromLocalStorage(): Promise<string | null> {
         return null
     }
 }
+
+// ---------------------------------------------------------------------------
+// Backup export / import - keeps session data portable for local backups
+// and future desktop (Electron) packaging.
+// ---------------------------------------------------------------------------
+
+export interface SessionBackup {
+    version: 1
+    exportedAt: number
+    sessions: ChatSession[]
+}
+
+function isValidBackupSession(value: unknown): value is ChatSession {
+    if (typeof value !== "object" || value === null) return false
+    const s = value as Record<string, unknown>
+    return (
+        typeof s.id === "string" &&
+        typeof s.title === "string" &&
+        typeof s.createdAt === "number" &&
+        typeof s.updatedAt === "number" &&
+        Array.isArray(s.messages) &&
+        Array.isArray(s.xmlSnapshots)
+    )
+}
+
+export async function exportAllSessions(): Promise<SessionBackup> {
+    const db = await getDB()
+    const sessions = await db.getAll(STORE_NAME)
+    // Newest first
+    sessions.sort((a, b) => b.updatedAt - a.updatedAt)
+    return {
+        version: 1,
+        exportedAt: Date.now(),
+        sessions,
+    }
+}
+
+export interface ImportResult {
+    imported: number
+    skipped: number
+}
+
+export async function importSessionBackup(raw: string): Promise<ImportResult> {
+    const parsed: unknown = JSON.parse(raw)
+    if (
+        typeof parsed !== "object" ||
+        parsed === null ||
+        !Array.isArray((parsed as Record<string, unknown>).sessions)
+    ) {
+        throw new Error("Invalid backup file format")
+    }
+
+    const backupSessions = (parsed as Record<string, unknown>)
+        .sessions as unknown[]
+
+    const db = await getDB()
+    const existingIds = new Set(await db.getAllKeys(STORE_NAME))
+    let imported = 0
+    let skipped = 0
+
+    for (const candidate of backupSessions) {
+        if (!isValidBackupSession(candidate)) {
+            skipped += 1
+            continue
+        }
+        // Avoid clobbering an existing session with the same id
+        const id = existingIds.has(candidate.id)
+            ? `${candidate.id}-imported-${nanoid(4)}`
+            : candidate.id
+        await db.put(STORE_NAME, {
+            ...candidate,
+            id,
+            messages: sanitizeMessages(candidate.messages),
+        })
+        imported += 1
+    }
+
+    await enforceSessionLimit()
+    return { imported, skipped }
+}

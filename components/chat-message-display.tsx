@@ -156,6 +156,7 @@ interface ChatMessageDisplayProps {
     sessions?: SessionMetadata[]
     onSelectSession?: (id: string) => void
     onDeleteSession?: (id: string) => void
+    onSessionsImported?: () => void
     loadedMessageIdsRef?: MutableRefObject<Set<string>>
     validationStates?: Record<string, ValidationState>
     onImproveWithSuggestions?: (feedback: string) => void
@@ -175,6 +176,7 @@ export function ChatMessageDisplay({
     sessions = [],
     onSelectSession,
     onDeleteSession,
+    onSessionsImported,
     loadedMessageIdsRef,
     validationStates = {},
     onImproveWithSuggestions,
@@ -648,6 +650,7 @@ export function ChatMessageDisplay({
                     sessions={sessions}
                     onSelectSession={onSelectSession || (() => {})}
                     onDeleteSession={onDeleteSession}
+                    onSessionsImported={onSessionsImported}
                     setInput={setInput}
                     setFiles={setFiles}
                     dict={dict}

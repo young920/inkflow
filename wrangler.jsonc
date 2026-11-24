@@ -8,16 +8,13 @@
         "directory": ".open-next/assets",
         "binding": "ASSETS"
     },
-    "r2_buckets": [
-        {
-            "binding": "NEXT_INC_CACHE_R2_BUCKET",
-            "bucket_name": "next-inc-cache"
-        }
-    ],
     "services": [
         {
             "binding": "WORKER_SELF_REFERENCE",
             "service": "next-ai-draw-io-worker"
         }
-    ]
+    ],
+    "vars": {
+        "OPENAI_BASE_URL": "https://ai.qingxiaoyun.net/v1"
+    }
 }

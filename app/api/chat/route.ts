@@ -757,6 +757,68 @@ Call this tool to get shape names and usage syntax for a specific library.`,
                     }
                 },
             },
+            get_diagram_type_guide: {
+                description: `Get a detailed layout recipe for a specific diagram type from the Diagram Design System (52 types).
+
+Call this BEFORE creating a diagram when the request matches a supported type. Each guide contains: best-for, concrete layout rules, draw.io style recipes with the design-system palette, a minimal XML skeleton, and common pitfalls.
+
+Available types:
+- Systems & data: architecture, architecture-delta, it-state, high-level, deployment, layers, medallion, data-flow, dp-integration, dp-security-matrix, dependency, db-schema, er, uml-class, event-modeling, requirement-traceability, sbgn
+- Processes & flows: flowchart, sequence, state, swimlane, process, steps, timeline, gantt, schedule-network, kanban, journey, service-blueprint, story-map, loop, fishbone, sankey, git-graph
+- Hierarchy & relationships: nested, tree, org-chart, pyramid, venn
+- Analysis & comparison: quadrant, radar, polar, bar, line, scatter, heatmap, treemap, waterfall, wardley, unit-grid
+- Spatial: exploded, axonometric-plan
+
+Use "style-guide" for the universal design-system rules (colors, node treatments, edge rules).`,
+                inputSchema: z.object({
+                    type: z
+                        .string()
+                        .describe(
+                            "Diagram type id (e.g. 'sequence', 'architecture', 'wardley', 'heatmap') or 'style-guide'",
+                        ),
+                }),
+                execute: async ({ type }) => {
+                    // Sanitize input - prevent path traversal attacks
+                    const sanitizedType = type
+                        .toLowerCase()
+                        .replace(/[^a-z0-9_-]/g, "")
+
+                    if (sanitizedType !== type.toLowerCase()) {
+                        return `Invalid type name "${type}". Use only letters, numbers, underscores, and hyphens.`
+                    }
+
+                    const baseDir = path.join(
+                        process.cwd(),
+                        "docs/diagram-design",
+                    )
+                    const filePath =
+                        sanitizedType === "style-guide"
+                            ? path.join(baseDir, "style-guide.md")
+                            : path.join(baseDir, "types", `${sanitizedType}.md`)
+
+                    // Verify path stays within expected directory
+                    const resolvedPath = path.resolve(filePath)
+                    if (!resolvedPath.startsWith(path.resolve(baseDir))) {
+                        return `Invalid type path.`
+                    }
+
+                    try {
+                        const content = await fs.readFile(filePath, "utf-8")
+                        return content
+                    } catch (error) {
+                        if (
+                            (error as NodeJS.ErrnoException).code === "ENOENT"
+                        ) {
+                            return `Type "${type}" not found. Available: architecture, architecture-delta, it-state, high-level, deployment, layers, medallion, data-flow, dp-integration, dp-security-matrix, dependency, db-schema, er, uml-class, event-modeling, requirement-traceability, sbgn, flowchart, sequence, state, swimlane, process, steps, timeline, gantt, schedule-network, kanban, journey, service-blueprint, story-map, loop, fishbone, sankey, git-graph, nested, tree, org-chart, pyramid, venn, quadrant, radar, polar, bar, line, scatter, heatmap, treemap, waterfall, wardley, unit-grid, exploded, axonometric-plan, style-guide`
+                        }
+                        console.error(
+                            `[get_diagram_type_guide] Error loading "${type}":`,
+                            error,
+                        )
+                        return `Error loading type guide "${type}". Please try again.`
+                    }
+                },
+            },
         },
         ...(process.env.TEMPERATURE !== undefined && {
             temperature: parseFloat(process.env.TEMPERATURE),

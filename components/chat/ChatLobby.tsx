@@ -3,12 +3,14 @@
 import {
     ChevronDown,
     ChevronUp,
+    Download,
     MessageSquare,
     Search,
     Trash2,
+    Upload,
     X,
 } from "lucide-react"
-import { useState } from "react"
+import { useRef, useState } from "react"
 import ExamplePanel from "@/components/chat-example-panel"
 import Image from "@/components/image-with-basepath"
 import {
@@ -21,6 +23,7 @@ import {
     AlertDialogHeader,
     AlertDialogTitle,
 } from "@/components/ui/alert-dialog"
+import { exportAllSessions, importSessionBackup } from "@/lib/session-storage"
 
 interface SessionMetadata {
     id: string
@@ -33,6 +36,7 @@ interface ChatLobbyProps {
     sessions: SessionMetadata[]
     onSelectSession: (id: string) => void
     onDeleteSession?: (id: string) => void
+    onSessionsImported?: () => void
     setInput: (input: string) => void
     setFiles: (files: File[]) => void
     dict: {
@@ -79,6 +83,7 @@ export function ChatLobby({
     sessions,
     onSelectSession,
     onDeleteSession,
+    onSessionsImported,
     setInput,
     setFiles,
     dict,
@@ -90,6 +95,43 @@ export function ChatLobby({
     const [sessionToDelete, setSessionToDelete] = useState<string | null>(null)
     // Search filter for history
     const [searchQuery, setSearchQuery] = useState("")
+    // Backup import
+    const importInputRef = useRef<HTMLInputElement>(null)
+
+    const handleExportSessions = async () => {
+        try {
+            const backup = await exportAllSessions()
+            const blob = new Blob([JSON.stringify(backup, null, 2)], {
+                type: "application/json",
+            })
+            const url = URL.createObjectURL(blob)
+            const a = document.createElement("a")
+            a.href = url
+            a.download = `drawio-sessions-backup-${new Date()
+                .toISOString()
+                .slice(0, 10)}.json`
+            a.click()
+            URL.revokeObjectURL(url)
+        } catch (error) {
+            console.error("Failed to export sessions:", error)
+        }
+    }
+
+    const handleImportFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
+        const file = e.target.files?.[0]
+        if (!file) return
+        try {
+            const text = await file.text()
+            const result = await importSessionBackup(text)
+            if (result.imported > 0) {
+                onSessionsImported?.()
+            }
+        } catch (error) {
+            console.error("Failed to import sessions:", error)
+        } finally {
+            e.target.value = ""
+        }
+    }
 
     const hasHistory = sessions.length > 0
 
@@ -103,9 +145,36 @@ export function ChatLobby({
         <div className="py-6 px-2 animate-fade-in">
             {/* Recent Chats Section */}
             <div className="mb-6">
-                <p className="text-xs font-medium text-muted-foreground uppercase tracking-wider px-1 mb-3">
-                    {dict.sessionHistory?.recentChats || "Recent Chats"}
-                </p>
+                <div className="flex items-center justify-between px-1 mb-3">
+                    <p className="text-xs font-medium text-muted-foreground uppercase tracking-wider">
+                        {dict.sessionHistory?.recentChats || "Recent Chats"}
+                    </p>
+                    <div className="flex items-center gap-1">
+                        <button
+                            type="button"
+                            onClick={handleExportSessions}
+                            className="p-1.5 rounded-md hover:bg-muted transition-colors"
+                            title="导出全部历史 / Export history"
+                        >
+                            <Download className="w-4 h-4 text-muted-foreground" />
+                        </button>
+                        <button
+                            type="button"
+                            onClick={() => importInputRef.current?.click()}
+                            className="p-1.5 rounded-md hover:bg-muted transition-colors"
+                            title="导入备份 / Import backup"
+                        >
+                            <Upload className="w-4 h-4 text-muted-foreground" />
+                        </button>
+                        <input
+                            ref={importInputRef}
+                            type="file"
+                            accept="application/json,.json"
+                            onChange={handleImportFile}
+                            className="hidden"
+                        />
+                    </div>
+                </div>
                 {/* Search Bar */}
                 <div className="relative mb-3">
                     <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />

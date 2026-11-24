@@ -11,8 +11,13 @@ const nextConfig: NextConfig = {
         APP_VERSION: packageJson.version,
     },
     // Include instrumentation.ts in standalone build for Langfuse telemetry
+    // Include runtime-read docs for shape libraries and diagram design guides
     outputFileTracingIncludes: {
-        "*": ["./instrumentation.ts"],
+        "*": [
+            "./instrumentation.ts",
+            "./docs/shape-libraries/**/*",
+            "./docs/diagram-design/**/*",
+        ],
     },
 }
 

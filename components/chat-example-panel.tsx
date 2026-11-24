@@ -8,6 +8,7 @@ import {
     Terminal,
     Zap,
 } from "lucide-react"
+import DiagramTypeGallery from "@/components/chat/diagram-type-gallery"
 import { useDictionary } from "@/hooks/use-dictionary"
 import { getAssetUrl } from "@/lib/base-path"
 
@@ -216,6 +217,11 @@ export default function ExamplePanel({
                             setFiles([])
                         }}
                     />
+                </div>
+
+                {/* Diagram type gallery */}
+                <div className="pt-1">
+                    <DiagramTypeGallery setInput={setInput} minimal={minimal} />
                 </div>
 
                 <p className="text-[11px] text-muted-foreground/60 text-center mt-4">

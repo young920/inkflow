@@ -1375,6 +1375,7 @@ export default function ChatPanel({
                     sessions={sessionManager.sessions}
                     onSelectSession={handleSelectSession}
                     onDeleteSession={handleDeleteSession}
+                    onSessionsImported={sessionManager.refreshSessions}
                     loadedMessageIdsRef={loadedMessageIdsRef}
                     validationStates={validationStates}
                     onImproveWithSuggestions={handleImproveWithSuggestions}

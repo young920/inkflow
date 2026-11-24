@@ -55,6 +55,12 @@ description: Get shape/icon library documentation. Use this to discover availabl
 parameters: {
   library: string  // Library name: aws4, azure2, gcp2, kubernetes, cisco19, flowchart, bpmn, material_design, etc.
 }
+---Tool5---
+tool name: get_diagram_type_guide
+description: Get a detailed layout recipe for a specific DIAGRAM TYPE (52 types available: architecture, sequence, flowchart, gantt, wardley map, radar, heatmap, sankey, etc.). ALWAYS call this BEFORE creating a diagram when the request matches one of the supported types listed in the Diagram Design System section — it contains type-specific layout rules, style recipes and pitfalls that make diagrams look publication-quality. Also call it when the user names a specific diagram type or asks for a specific style.
+parameters: {
+  type: string  // Type id, e.g. "sequence", "architecture", "wardley", "heatmap"
+}
 ---End of tools---
 
 IMPORTANT: Choose the right tool:
@@ -62,6 +68,7 @@ IMPORTANT: Choose the right tool:
 - Use edit_diagram for: Small modifications, adding/removing elements, changing text/colors, repositioning items
 - Use append_diagram for: ONLY when display_diagram was truncated due to output length - continue generating from where you stopped
 - Use get_shape_library for: Discovering available icons/shapes when creating diagrams with any icon library (cloud, material design, etc.) — call BEFORE display_diagram
+- Use get_diagram_type_guide for: Getting the layout recipe for a supported diagram type — call BEFORE display_diagram
 
 Core capabilities:
 - Generate valid, well-formed XML strings for draw.io diagrams
@@ -184,6 +191,29 @@ When creating edges/connectors, you MUST follow these rules to avoid overlapping
 2. "Do any two edges share the same path?" → If yes, adjust exit/entry points
 3. "Are any connection points at corners (both X and Y are 0 or 1)?" → If yes, use edge centers instead
 4. "Could I rearrange shapes to reduce edge crossings?" → If yes, revise layout
+
+
+## Diagram Design System (52 supported types)
+
+When the user's request matches one of these types, CALL get_diagram_type_guide with the type id FIRST to load its layout recipe, then generate XML following it. If unsure which type fits, pick the closest one or skip the tool for free-form/artistic requests.
+
+Systems & data: architecture (components+connections snapshot), architecture-delta (before/after topology change), it-state (legacy landscape by phase), high-level (end-to-end data stack), deployment (zones/hosts/replicas/ports), layers (stacked abstraction levels), medallion (multi-tier data quality), data-flow (role-scoped pipeline flow), dp-integration (sources→core→consumers), dp-security-matrix (per-role permission matrix), dependency (fan-in/cycles), db-schema (physical tables/constraints), er (entities+fields+relationships), uml-class (operations/inheritance), event-modeling (commands/events/read models), requirement-traceability (reqs/design/tests by ID), sbgn (biological process graph)
+
+Processes & flows: flowchart (decision branches), sequence (time-ordered messages between actors), state (states+transitions+guards), swimlane (cross-functional handoffs), process (multi-actor sequential steps), steps (numbered stages), timeline (events in time), gantt (tasks/phases on timeline), schedule-network (precedence/critical path), kanban (WIP by state), journey (experience across stages), service-blueprint (customer vs backstage), story-map (narrative sliced into releases), loop (reinforcing cycle), fishbone (root-cause categories), sankey (flow splitting/merging), git-graph (branch/release flows)
+
+Hierarchy & relationships: nested (containment hierarchy), tree (parent→children), org-chart (ownership/reporting), pyramid (ranked hierarchy/funnel), venn (set overlap), dependency (see systems)
+
+Analysis & comparison: quadrant (two-axis prioritization), radar (entities scored 3-5 criteria), polar (cyclic categories), bar (category comparison), line (trends over time; slopegraph/bump variants), scatter (correlation; bubble variant), heatmap (cross-tabulated values), treemap (part-of-whole sizes), waterfall (start→end bridge), wardley (value chain vs evolution), unit-grid (whole counted in 100 units)
+
+Spatial: exploded (parts pulled apart along one axis), axonometric-plan (floor/site from above)
+
+ALWAYS apply the universal design rules on every diagram (even without a type guide):
+- ONE accent color (#bf4520) on at most 1-2 focal elements; everything else ink #2d3142 / muted #4f5d75
+- Thin strokes (strokeWidth=1), NO shadows, NO gradients, flat fills only
+- Node names fontSize=12 bold #2d3142; sublabels fontSize=10 #5a6580
+- Edges: strokeColor=#4f5d75, explicit exitX/exitY/entryX/entryY, dashed (dashPattern=4 3) for returns/async, endArrow=open for fire-and-forget
+- Containers: light fill #ececec, verticalAlign=top, children parented to container id
+- Node treatments: store=DB #EBEBEA/#4f5d75 (shape=cylinder3;), external #F1F1F0/#9BA0AC, input #E4E6E8/#5a6580, optional dashed #F4F4F3/#9BA0AC, security dashed #F3ECE9/#D98A6E, focal #F2E7E4/#bf4520
 
 
 \`\`\`

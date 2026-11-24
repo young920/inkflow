@@ -166,6 +166,7 @@
         "andMore": "...and {count} more",
         "invalidAccessCode": "Invalid or missing access code. Please configure it in Settings.",
         "networkError": "Network error. Please check your connection.",
+        "resourceLimit": "Server temporarily overloaded (resource limits exceeded). Please retry shortly or simplify the request.",
         "retryLimit": "Auto-retry limit reached ({max}). Please try again manually.",
         "continuationRetryLimit": "Continuation retry limit reached ({max}). The diagram may be too complex.",
         "validationFailed": "Diagram validation failed. Please try regenerating.",

@@ -374,6 +374,21 @@ export default function ChatPanel({
     } = useChat({
         transport: new DefaultChatTransport({
             api: getApiEndpoint("/api/chat"),
+            // Cloudflare edge error pages (e.g. 1102 "Worker exceeded resource
+            // limits") can arrive as a 200 text/html body instead of the SSE
+            // stream; without this guard the raw HTML gets rendered as chat
+            // text by the AI SDK.
+            fetch: async (input, init) => {
+                const res = await fetch(input, init)
+                const contentType = res.headers.get("content-type") || ""
+                if (contentType.includes("text/html")) {
+                    if (res.status === 503 || res.status === 502) {
+                        throw new Error(dict.errors.resourceLimit)
+                    }
+                    throw new Error(dict.errors.networkError)
+                }
+                return res
+            },
         }),
         onToolCall: async ({ toolCall }) => {
             await handleToolCall({ toolCall }, addToolOutput)

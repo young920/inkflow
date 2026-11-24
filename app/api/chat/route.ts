@@ -8,9 +8,7 @@ import {
     stepCountIs,
     streamText,
 } from "ai"
-import fs from "fs/promises"
 import { jsonrepair } from "jsonrepair"
-import path from "path"
 import { z } from "zod"
 import {
     getAIModel,
@@ -73,6 +71,13 @@ function createCachedStreamResponse(xml: string): Response {
 
 // Inner handler function
 async function handleChatRequest(req: Request): Promise<Response> {
+    // Docs (diagram guides + shape libraries) ship as static assets under
+    // public/docs; knowledge tools fetch them over HTTP because the Workers
+    // runtime has no filesystem (fs.readFile always fails there)
+    const docsBaseUrl = `${new URL(req.url).origin}${
+        process.env.NEXT_PUBLIC_BASE_PATH || ""
+    }/docs`
+
     // Check for access code
     const accessCodes =
         process.env.ACCESS_CODE_LIST?.split(",")
@@ -725,30 +730,15 @@ Call this tool to get shape names and usage syntax for a specific library.`,
                         return `Invalid library name "${library}". Use only letters, numbers, underscores, and hyphens.`
                     }
 
-                    const baseDir = path.join(
-                        process.cwd(),
-                        "docs/shape-libraries",
-                    )
-                    const filePath = path.join(
-                        baseDir,
-                        `${sanitizedLibrary}.md`,
-                    )
-
-                    // Verify path stays within expected directory
-                    const resolvedPath = path.resolve(filePath)
-                    if (!resolvedPath.startsWith(path.resolve(baseDir))) {
-                        return `Invalid library path.`
-                    }
-
                     try {
-                        const content = await fs.readFile(filePath, "utf-8")
-                        return content
-                    } catch (error) {
-                        if (
-                            (error as NodeJS.ErrnoException).code === "ENOENT"
-                        ) {
+                        const res = await fetch(
+                            `${docsBaseUrl}/shape-libraries/${sanitizedLibrary}.md`,
+                        )
+                        if (!res.ok) {
                             return `Library "${library}" not found. Available: aws4, azure2, gcp2, alibaba_cloud, cisco19, kubernetes, network, bpmn, flowchart, basic, arrows2, vvd, salesforce, citrix, sap, mscae, atlassian, fluidpower, electrical, pid, cabinets, floorplan, webicons, infographic, sitemap, android, material_design, lean_mapping, openstack, rack`
                         }
+                        return await res.text()
+                    } catch (error) {
                         console.error(
                             `[get_shape_library] Error loading "${library}":`,
                             error,
@@ -787,30 +777,20 @@ Use "style-guide" for the universal design-system rules (colors, node treatments
                         return `Invalid type name "${type}". Use only letters, numbers, underscores, and hyphens.`
                     }
 
-                    const baseDir = path.join(
-                        process.cwd(),
-                        "docs/diagram-design",
-                    )
-                    const filePath =
+                    const relativePath =
                         sanitizedType === "style-guide"
-                            ? path.join(baseDir, "style-guide.md")
-                            : path.join(baseDir, "types", `${sanitizedType}.md`)
-
-                    // Verify path stays within expected directory
-                    const resolvedPath = path.resolve(filePath)
-                    if (!resolvedPath.startsWith(path.resolve(baseDir))) {
-                        return `Invalid type path.`
-                    }
+                            ? "diagram-design/style-guide.md"
+                            : `diagram-design/types/${sanitizedType}.md`
 
                     try {
-                        const content = await fs.readFile(filePath, "utf-8")
-                        return content
-                    } catch (error) {
-                        if (
-                            (error as NodeJS.ErrnoException).code === "ENOENT"
-                        ) {
+                        const res = await fetch(
+                            `${docsBaseUrl}/${relativePath}`,
+                        )
+                        if (!res.ok) {
                             return `Type "${type}" not found. Available: architecture, architecture-delta, it-state, high-level, deployment, layers, medallion, data-flow, dp-integration, dp-security-matrix, dependency, db-schema, er, uml-class, event-modeling, requirement-traceability, sbgn, flowchart, sequence, state, swimlane, process, steps, timeline, gantt, schedule-network, kanban, journey, service-blueprint, story-map, loop, fishbone, sankey, git-graph, nested, tree, org-chart, pyramid, venn, quadrant, radar, polar, bar, line, scatter, heatmap, treemap, waterfall, wardley, unit-grid, exploded, axonometric-plan, style-guide`
                         }
+                        return await res.text()
+                    } catch (error) {
                         console.error(
                             `[get_diagram_type_guide] Error loading "${type}":`,
                             error,

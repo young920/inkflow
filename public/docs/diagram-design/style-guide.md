@@ -1,6 +1,6 @@
 # Diagram Design System (draw.io adaptation)
 
-Distilled from the diagram-design skill (cathrynlavery/diagram-design, MIT). Apply these rules to EVERY diagram for a clean, publication-quality look. Per-type layout recipes live in `docs/diagram-design/types/<type>.md` — look them up with the get_diagram_type_guide tool.
+Distilled from the diagram-design skill (cathrynlavery/diagram-design, MIT). Apply these rules to EVERY diagram for a clean, publication-quality look. Per-type layout recipes are available via the get_diagram_type_guide tool.
 
 ## Core principles
 

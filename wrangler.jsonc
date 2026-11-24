@@ -2,6 +2,9 @@
     "$schema": "node_modules/wrangler/config-schema.json",
     "main": ".open-next/worker.js",
     "name": "next-ai-draw-io-worker",
+    // Explicit settings silence wrangler's "enabled by default" warnings
+    "workers_dev": true,
+    "preview_urls": false,
     "compatibility_date": "2025-12-08", // must be a today or past compatibility_date
     "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
     "assets": {

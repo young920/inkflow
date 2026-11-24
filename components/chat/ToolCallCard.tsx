@@ -83,6 +83,8 @@ export function ToolCallCard({
         switch (name) {
             case "display_diagram":
                 return "Generate Diagram"
+            case "display_excalidraw":
+                return "Generate Excalidraw Diagram"
             case "edit_diagram":
                 return "Edit Diagram"
             case "get_shape_library":

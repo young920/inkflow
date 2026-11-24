@@ -1,4 +1,5 @@
 "use client"
+import dynamic from "next/dynamic"
 import { usePathname, useRouter } from "next/navigation"
 import { Suspense, useCallback, useEffect, useRef, useState } from "react"
 import { DrawIoEmbed } from "react-drawio"
@@ -12,6 +13,21 @@ import {
 import { useDiagram } from "@/contexts/diagram-context"
 import { i18n, type Locale } from "@/lib/i18n/config"
 
+// Excalidraw accesses window APIs at import time — client-only
+const ExcalidrawCanvas = dynamic(
+    () => import("@/components/excalidraw-canvas"),
+    {
+        ssr: false,
+        loading: () => (
+            <div className="h-full w-full bg-background flex items-center justify-center">
+                <span className="text-muted-foreground">
+                    Excalidraw is loading...
+                </span>
+            </div>
+        ),
+    },
+)
+
 export default function Home() {
     const { drawioRef, handleDiagramExport, onDrawioLoad, resetDrawioReady } =
         useDiagram()
@@ -22,6 +38,9 @@ export default function Home() {
     const [isMobile, setIsMobile] = useState(false)
     const [isChatVisible, setIsChatVisible] = useState(true)
     const [drawioUi, setDrawioUi] = useState<"min" | "sketch">("min")
+    const [canvasMode, setCanvasMode] = useState<"drawio" | "excalidraw">(
+        "drawio",
+    )
     const [darkMode, setDarkMode] = useState(false)
     const [isLoaded, setIsLoaded] = useState(false)
     const [isDrawioReady, setIsDrawioReady] = useState(false)
@@ -50,6 +69,11 @@ export default function Home() {
         const savedUi = localStorage.getItem("drawio-theme")
         if (savedUi === "min" || savedUi === "sketch") {
             setDrawioUi(savedUi)
+        }
+
+        const savedCanvasMode = localStorage.getItem("canvas-mode")
+        if (savedCanvasMode === "drawio" || savedCanvasMode === "excalidraw") {
+            setCanvasMode(savedCanvasMode)
         }
 
         const savedDarkMode = localStorage.getItem("next-ai-draw-io-dark-mode")
@@ -99,6 +123,11 @@ export default function Home() {
         setDrawioUi(newUi)
         setIsDrawioReady(false)
         resetDrawioReady()
+    }
+
+    const handleCanvasModeChange = (mode: "drawio" | "excalidraw") => {
+        setCanvasMode(mode)
+        localStorage.setItem("canvas-mode", mode)
     }
 
     // Check mobile - reset draw.io before crossing breakpoint
@@ -167,39 +196,73 @@ export default function Home() {
                         }`}
                     >
                         <div className="h-full rounded-xl overflow-hidden shadow-soft-lg border border-border/30 relative">
-                            {isLoaded && (
-                                <div
-                                    className={`h-full w-full ${isDrawioReady ? "" : "invisible absolute inset-0"}`}
-                                >
-                                    <DrawIoEmbed
-                                        key={`${drawioUi}-${darkMode}-${currentLang}-${isElectron}`}
-                                        ref={drawioRef}
-                                        onExport={handleDiagramExport}
-                                        onLoad={handleDrawioLoad}
-                                        baseUrl={drawioBaseUrl}
-                                        urlParameters={{
-                                            ui: drawioUi,
-                                            spin: false,
-                                            libraries: false,
-                                            saveAndExit: false,
-                                            noSaveBtn: true,
-                                            noExitBtn: true,
-                                            dark: darkMode,
-                                            lang: currentLang,
-                                            // Enable offline mode in Electron to disable external service calls
-                                            ...(isElectron && {
-                                                offline: true,
-                                            }),
-                                        }}
-                                    />
-                                </div>
-                            )}
-                            {(!isLoaded || !isDrawioReady) && (
-                                <div className="h-full w-full bg-background flex items-center justify-center">
-                                    <span className="text-muted-foreground">
-                                        Draw.io panel is loading...
-                                    </span>
-                                </div>
+                            {/* Canvas mode switcher */}
+                            <div className="absolute top-2 right-2 z-50 flex rounded-md border border-border/50 bg-background/90 shadow-sm overflow-hidden text-xs">
+                                {(
+                                    [
+                                        ["drawio", "Draw.io"],
+                                        ["excalidraw", "Excalidraw"],
+                                    ] as const
+                                ).map(([mode, label]) => (
+                                    <button
+                                        key={mode}
+                                        type="button"
+                                        onClick={() =>
+                                            handleCanvasModeChange(mode)
+                                        }
+                                        className={`px-3 py-1.5 transition-colors ${
+                                            canvasMode === mode
+                                                ? "bg-primary text-primary-foreground"
+                                                : "bg-background text-muted-foreground hover:bg-accent"
+                                        }`}
+                                    >
+                                        {label}
+                                    </button>
+                                ))}
+                            </div>
+
+                            {canvasMode === "excalidraw" ? (
+                                <ExcalidrawCanvas
+                                    darkMode={darkMode}
+                                    lang={currentLang}
+                                />
+                            ) : (
+                                <>
+                                    {isLoaded && (
+                                        <div
+                                            className={`h-full w-full ${isDrawioReady ? "" : "invisible absolute inset-0"}`}
+                                        >
+                                            <DrawIoEmbed
+                                                key={`${drawioUi}-${darkMode}-${currentLang}-${isElectron}`}
+                                                ref={drawioRef}
+                                                onExport={handleDiagramExport}
+                                                onLoad={handleDrawioLoad}
+                                                baseUrl={drawioBaseUrl}
+                                                urlParameters={{
+                                                    ui: drawioUi,
+                                                    spin: false,
+                                                    libraries: false,
+                                                    saveAndExit: false,
+                                                    noSaveBtn: true,
+                                                    noExitBtn: true,
+                                                    dark: darkMode,
+                                                    lang: currentLang,
+                                                    // Enable offline mode in Electron to disable external service calls
+                                                    ...(isElectron && {
+                                                        offline: true,
+                                                    }),
+                                                }}
+                                            />
+                                        </div>
+                                    )}
+                                    {(!isLoaded || !isDrawioReady) && (
+                                        <div className="h-full w-full bg-background flex items-center justify-center">
+                                            <span className="text-muted-foreground">
+                                                Draw.io panel is loading...
+                                            </span>
+                                        </div>
+                                    )}
+                                </>
                             )}
                         </div>
                     </div>
@@ -233,6 +296,7 @@ export default function Home() {
                                 onToggleVisibility={toggleChatPanel}
                                 drawioUi={drawioUi}
                                 onToggleDrawioUi={handleDrawioUiChange}
+                                canvasMode={canvasMode}
                                 darkMode={darkMode}
                                 onToggleDarkMode={handleDarkModeChange}
                                 isMobile={isMobile}

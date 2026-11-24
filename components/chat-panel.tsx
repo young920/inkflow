@@ -25,6 +25,7 @@ import Image from "@/components/image-with-basepath"
 import { ModelConfigDialog } from "@/components/model-config-dialog"
 import { SettingsDialog } from "@/components/settings-dialog"
 import { useDiagram } from "@/contexts/diagram-context"
+import { useExcalidraw } from "@/contexts/excalidraw-context"
 import { useDiagramToolHandlers } from "@/hooks/use-diagram-tool-handlers"
 import { useDictionary } from "@/hooks/use-dictionary"
 import { getSelectedAIConfig, useModelConfig } from "@/hooks/use-model-config"
@@ -32,6 +33,7 @@ import { useSessionManager } from "@/hooks/use-session-manager"
 import { useValidateDiagram } from "@/hooks/use-validate-diagram"
 import { getApiEndpoint } from "@/lib/base-path"
 import { findCachedResponse } from "@/lib/cached-responses"
+import { isExcalidrawJson } from "@/lib/excalidraw-converter"
 import { formatMessage } from "@/lib/i18n/utils"
 import { isPdfFile, isTextFile } from "@/lib/pdf-utils"
 import { sanitizeMessages } from "@/lib/session-storage"
@@ -70,6 +72,7 @@ interface ChatPanelProps {
     onToggleVisibility: () => void
     drawioUi: "min" | "sketch"
     onToggleDrawioUi: () => void
+    canvasMode: "drawio" | "excalidraw"
     darkMode: boolean
     onToggleDarkMode: () => void
     isMobile?: boolean
@@ -111,6 +114,7 @@ export default function ChatPanel({
     onToggleVisibility,
     drawioUi,
     onToggleDrawioUi,
+    canvasMode,
     darkMode,
     onToggleDarkMode,
     isMobile = false,
@@ -128,6 +132,8 @@ export default function ChatPanel({
         diagramHistory,
         setDiagramHistory,
     } = useDiagram()
+
+    const { loadExcalidrawScene, getSceneJson, clearScene } = useExcalidraw()
 
     const dict = useDictionary()
     const router = useRouter()
@@ -340,7 +346,7 @@ export default function ChatPanel({
     // VLM validation hook using AI SDK's useObject
     const { validateWithFallback } = useValidateDiagram()
 
-    // Diagram tool handlers (display_diagram, edit_diagram, append_diagram)
+    // Diagram tool handlers (display_diagram, edit_diagram, append_diagram, display_excalidraw)
     const { handleToolCall } = useDiagramToolHandlers({
         partialXmlRef,
         editDiagramOriginalXmlRef,
@@ -348,9 +354,11 @@ export default function ChatPanel({
         onDisplayChart,
         onFetchChart,
         onExport,
+        onDisplayExcalidraw: loadExcalidrawScene,
+        canvasMode,
         captureValidationPng,
         validateDiagram: validateWithFallback,
-        enableVlmValidation: vlmValidationEnabled,
+        enableVlmValidation: vlmValidationEnabled && canvasMode === "drawio",
         sessionId,
         onValidationStateChange: handleValidationStateChange,
     })
@@ -535,6 +543,7 @@ export default function ChatPanel({
             } | null,
         ) => {
             const hasRealDiagram = isRealDiagram(data?.diagramXml)
+            const hasExcalidrawScene = isExcalidrawJson(data?.diagramXml)
             if (data) {
                 // Mark all message IDs as loaded from session
                 const messageIds = (data.messages as any[]).map(
@@ -543,11 +552,15 @@ export default function ChatPanel({
                 loadedMessageIdsRef.current = new Set(messageIds)
                 setMessages(data.messages as any)
                 xmlSnapshotsRef.current = new Map(data.xmlSnapshots)
-                if (hasRealDiagram) {
+                if (hasExcalidrawScene) {
+                    loadExcalidrawScene(data.diagramXml)
+                    chartXMLRef.current = ""
+                } else if (hasRealDiagram) {
                     onDisplayChart(data.diagramXml, true)
                     chartXMLRef.current = data.diagramXml
                 } else {
                     clearDiagram()
+                    clearScene()
                     // Clear refs to prevent stale data from being saved
                     chartXMLRef.current = ""
                     latestSvgRef.current = ""
@@ -558,19 +571,31 @@ export default function ChatPanel({
                 setMessages([])
                 xmlSnapshotsRef.current.clear()
                 clearDiagram()
+                clearScene()
                 // Clear refs to prevent stale data from being saved
                 chartXMLRef.current = ""
                 latestSvgRef.current = ""
                 setDiagramHistory([])
             }
         },
-        [setMessages, onDisplayChart, clearDiagram, setDiagramHistory],
+        [
+            setMessages,
+            onDisplayChart,
+            clearDiagram,
+            clearScene,
+            loadExcalidrawScene,
+            setDiagramHistory,
+        ],
     )
 
     // Helper: Build session data object for saving (eliminates duplication)
     const buildSessionData = useCallback(
         async (options: { withThumbnail?: boolean } = {}) => {
-            const currentDiagramXml = chartXMLRef.current || ""
+            // Excalidraw sessions store the scene JSON in diagramXml
+            const currentDiagramXml =
+                canvasMode === "excalidraw"
+                    ? getSceneJson()
+                    : chartXMLRef.current || ""
             // Only capture thumbnail if there's a meaningful diagram (not just empty template)
             const hasRealDiagram = isRealDiagram(currentDiagramXml)
             let thumbnailDataUrl: string | undefined
@@ -828,8 +853,14 @@ export default function ChatPanel({
             }
 
             try {
-                let chartXml = await onFetchChart()
-                chartXml = formatXML(chartXml)
+                let chartXml: string
+                if (canvasMode === "excalidraw") {
+                    // Excalidraw mode: send the current scene JSON instead of draw.io XML
+                    chartXml = getSceneJson()
+                } else {
+                    chartXml = await onFetchChart()
+                    chartXml = formatXML(chartXml)
+                }
 
                 // Update ref directly to avoid race condition with React's async state update
                 // This ensures edit_diagram has the correct XML before AI responds
@@ -999,8 +1030,13 @@ export default function ChatPanel({
 
     // Restore diagram from snapshot and update ref
     const restoreDiagramFromSnapshot = (savedXml: string) => {
-        onDisplayChart(savedXml, true) // Skip validation for trusted snapshots
-        chartXMLRef.current = savedXml
+        if (isExcalidrawJson(savedXml)) {
+            loadExcalidrawScene(savedXml)
+            chartXMLRef.current = ""
+        } else {
+            onDisplayChart(savedXml, true) // Skip validation for trusted snapshots
+            chartXMLRef.current = savedXml
+        }
     }
 
     // Clean up snapshots after a given message index
@@ -1087,6 +1123,8 @@ export default function ChatPanel({
                     ...(config.selectedModelId && {
                         "x-selected-model-id": config.selectedModelId,
                     }),
+                    // Canvas mode so the server can switch diagram tool instructions
+                    "x-canvas-mode": canvasMode,
                     ...(minimalStyle && {
                         "x-minimal-style": "true",
                     }),

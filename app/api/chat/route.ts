@@ -242,6 +242,11 @@ async function handleChatRequest(req: Request): Promise<Response> {
     const minimalStyle = req.headers.get("x-minimal-style") === "true"
     // Sketch UI mode (draw.io theme toggle) also switches generated XML to hand-drawn style
     const sketchStyle = req.headers.get("x-sketch-style") === "true"
+    // Canvas mode selects the diagram tool contract (draw.io XML vs Excalidraw elements)
+    const canvasMode =
+        req.headers.get("x-canvas-mode") === "excalidraw"
+            ? "excalidraw"
+            : "drawio"
 
     console.log(
         `[Client Overrides] provider: ${clientOverrides.provider}, modelId: ${clientOverrides.modelId}`,
@@ -263,7 +268,12 @@ async function handleChatRequest(req: Request): Promise<Response> {
     )
 
     // Get the appropriate system prompt based on model (extended for Opus/Haiku 4.5)
-    const systemMessage = getSystemPrompt(modelId, minimalStyle, sketchStyle)
+    const systemMessage = getSystemPrompt(
+        modelId,
+        minimalStyle,
+        sketchStyle,
+        canvasMode,
+    )
     const finalSystemMessage = customSystemMessage
         ? `${systemMessage}\n\n## Custom Instructions\n${customSystemMessage}`
         : systemMessage
@@ -800,6 +810,89 @@ Use "style-guide" for the universal design-system rules (colors, node treatments
                         return `Error loading type guide "${type}". Please try again.`
                     }
                 },
+            },
+            // Client-side tool for the Excalidraw canvas mode (executed on the client)
+            display_excalidraw: {
+                description: `Display a diagram on the Excalidraw canvas as a compact element spec. Excalidraw renders everything with a native hand-drawn (sketch) look.
+
+WHEN TO USE: Whenever the canvas is in Excalidraw mode (the system prompt will tell you).
+
+ELEMENT TYPES: rectangle, ellipse, diamond, text, arrow, line
+
+RULES:
+1. Every element needs x, y. Shapes should also have width/height (defaults: 160x60).
+2. Put the label text in the shape's "text" field - it is rendered inside the shape. Standalone labels use type "text".
+3. Arrows/lines use "points" - relative offsets from x, y (first point is always [0,0]). Draw arrows between shape edges; do not overlap shapes.
+4. Optional per-element colors: strokeColor, backgroundColor ("transparent" for no fill), textColor, fontSize.
+5. Use a clean palette: one accent color (e.g. "#e03131" or "#1971c2") + neutral "#1e1e1e" strokes, light fills like "#fff3bf" / "#d3f9d8".
+6. Keep layouts tidy: align shapes, consistent spacing (40-80px gaps).
+
+Example:
+{"elements":[
+  {"type":"rectangle","x":40,"y":40,"width":180,"height":60,"text":"Start","backgroundColor":"#d3f9d8"},
+  {"type":"rectangle","x":40,"y":180,"width":180,"height":60,"text":"End","backgroundColor":"#fff3bf"},
+  {"type":"arrow","x":130,"y":100,"points":[[0,0],[0,80]]},
+  {"type":"text","x":40,"y":300,"text":"Note: flow is top-down"}
+]}`,
+                inputSchema: z.object({
+                    elements: z
+                        .array(
+                            z.object({
+                                type: z.enum([
+                                    "rectangle",
+                                    "ellipse",
+                                    "diamond",
+                                    "text",
+                                    "arrow",
+                                    "line",
+                                ]),
+                                x: z.number().describe("X position"),
+                                y: z.number().describe("Y position"),
+                                width: z
+                                    .number()
+                                    .optional()
+                                    .describe("Width (shapes)"),
+                                height: z
+                                    .number()
+                                    .optional()
+                                    .describe("Height (shapes)"),
+                                text: z
+                                    .string()
+                                    .optional()
+                                    .describe(
+                                        "Label text (shape label or standalone text)",
+                                    ),
+                                points: z
+                                    .array(z.array(z.number()))
+                                    .optional()
+                                    .describe(
+                                        "Relative point offsets for arrow/line, first is [0,0]",
+                                    ),
+                                backgroundColor: z
+                                    .string()
+                                    .optional()
+                                    .describe("Fill color"),
+                                strokeColor: z
+                                    .string()
+                                    .optional()
+                                    .describe("Stroke color"),
+                                textColor: z
+                                    .string()
+                                    .optional()
+                                    .describe("Text color"),
+                                fontSize: z
+                                    .number()
+                                    .optional()
+                                    .describe("Font size (default 16)"),
+                            }),
+                        )
+                        .describe("Element specs to display"),
+                    appState: z
+                        .object({
+                            viewBackgroundColor: z.string().optional(),
+                        })
+                        .optional(),
+                }),
             },
         },
         ...(process.env.TEMPERATURE !== undefined && {

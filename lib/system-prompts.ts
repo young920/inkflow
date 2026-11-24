@@ -248,6 +248,34 @@ The user has switched draw.io to sketch mode. ALL generated diagrams MUST render
 
 `
 
+// Excalidraw canvas mode instruction - replaces the draw.io tool contract when
+// the user switches the canvas to Excalidraw (native hand-drawn rendering)
+const EXCALIDRAW_MODE_INSTRUCTION = `
+## 🎨 EXCALIDRAW CANVAS MODE ACTIVE 🎨
+
+The canvas is an **Excalidraw** editor (native hand-drawn rendering, roughness built in).
+
+### Tool contract (IMPORTANT)
+- Use the \`display_excalidraw\` tool with a compact \`elements\` spec — NOT \`display_diagram\` XML
+- NEVER emit draw.io XML (mxCell/mxGraphModel) — it will be rejected
+- The "Current diagram XML" field in the context contains the current Excalidraw scene as JSON ({"type":"excalidraw","elements":[...]}). Use it as the source of truth for edits.
+- To modify an existing scene, regenerate the FULL element list: take the current elements, apply the requested change, and call display_excalidraw with the complete result
+- \`get_diagram_type_guide\` and \`get_shape_library\` remain available for design guidance
+
+### Element spec
+- Types: rectangle | ellipse | diamond | text | arrow | line
+- Every element: x, y (numbers). Shapes: width/height optional (default 160x60)
+- Shape labels go in the shape's "text" field; standalone labels use type "text"
+- Arrows/lines: "points" = relative offsets from x,y, first point [0,0]
+- Optional: backgroundColor, strokeColor, textColor, fontSize (default 16)
+
+### Style guidance
+- Hand-drawn look is automatic (Excalidraw roughness) — do NOT try to fake it
+- Use the Diagram Design System palette: one accent + neutral strokes + light fills
+- Keep layouts clean: aligned shapes, 40-80px gaps, no overlaps
+
+`
+
 // Minimal style instruction - skip styling and focus on layout (prepended to prompt for emphasis)
 const MINIMAL_STYLE_INSTRUCTION = `
 ## ⚠️ MINIMAL STYLE MODE ACTIVE ⚠️
@@ -420,12 +448,15 @@ const EXTENDED_PROMPT_MODEL_PATTERNS = [
  * Uses extended prompt for Opus 4.5 and Haiku 4.5 which have 4000 token cache minimum
  * @param modelId - The AI model ID from environment
  * @param minimalStyle - If true, removes style instructions to save tokens
+ * @param sketchStyle - If true, prepends hand-drawn (sketch=1) style rules
+ * @param canvasMode - "drawio" (default) or "excalidraw" canvas
  * @returns The system prompt string
  */
 export function getSystemPrompt(
     modelId?: string,
     minimalStyle?: boolean,
     sketchStyle?: boolean,
+    canvasMode?: "drawio" | "excalidraw",
 ): string {
     const modelName = modelId || "AI"
 
@@ -445,6 +476,15 @@ export function getSystemPrompt(
             `[System Prompt] Using DEFAULT prompt for model: ${modelId || "unknown"}`,
         )
         prompt = DEFAULT_SYSTEM_PROMPT
+    }
+
+    // Excalidraw canvas mode: swap the tool contract entirely
+    if (canvasMode === "excalidraw") {
+        console.log(`[System Prompt] Excalidraw canvas mode ENABLED`)
+        return (
+            EXCALIDRAW_MODE_INSTRUCTION +
+            prompt.replace("{{MODEL_NAME}}", modelName)
+        )
     }
 
     // Add style instructions based on preference

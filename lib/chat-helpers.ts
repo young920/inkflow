@@ -70,7 +70,8 @@ export function replaceHistoricalToolInputs(messages: any[]): any[] {
                     }
                     if (
                         toolName === "display_diagram" ||
-                        toolName === "edit_diagram"
+                        toolName === "edit_diagram" ||
+                        toolName === "display_excalidraw"
                     ) {
                         return {
                             ...part,

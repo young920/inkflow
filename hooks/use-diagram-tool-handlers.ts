@@ -52,6 +52,10 @@ interface UseDiagramToolHandlersParams {
     onDisplayChart: (xml: string, skipValidation?: boolean) => string | null
     onFetchChart: (saveToHistory?: boolean) => Promise<string>
     onExport: () => void
+    /** Excalidraw canvas mode: load a scene spec, returns error or null */
+    onDisplayExcalidraw?: (sceneJson: string) => string | null
+    /** Active canvas mode - guards draw.io tools from firing on Excalidraw */
+    canvasMode?: "drawio" | "excalidraw"
     captureValidationPng?: () => Promise<string | null>
     validateDiagram?: ValidateDiagramFn
     enableVlmValidation?: boolean
@@ -76,6 +80,8 @@ export function useDiagramToolHandlers({
     onDisplayChart,
     onFetchChart,
     onExport,
+    onDisplayExcalidraw,
+    canvasMode = "drawio",
     captureValidationPng,
     validateDiagram,
     enableVlmValidation = true,
@@ -115,11 +121,81 @@ export function useDiagramToolHandlers({
         }
 
         if (toolCall.toolName === "display_diagram") {
+            if (canvasMode === "excalidraw") {
+                addToolOutput({
+                    tool: "display_diagram",
+                    toolCallId: toolCall.toolCallId,
+                    state: "output-error",
+                    errorText:
+                        "The canvas is in Excalidraw mode. Use the display_excalidraw tool with an elements spec instead of display_diagram XML.",
+                })
+                return
+            }
             await handleDisplayDiagram(toolCall, addToolOutput)
         } else if (toolCall.toolName === "edit_diagram") {
+            if (canvasMode === "excalidraw") {
+                addToolOutput({
+                    tool: "edit_diagram",
+                    toolCallId: toolCall.toolCallId,
+                    state: "output-error",
+                    errorText:
+                        "The canvas is in Excalidraw mode. Regenerate the scene with display_excalidraw instead of using edit_diagram.",
+                })
+                return
+            }
             await handleEditDiagram(toolCall, addToolOutput)
         } else if (toolCall.toolName === "append_diagram") {
             handleAppendDiagram(toolCall, addToolOutput)
+        } else if (toolCall.toolName === "display_excalidraw") {
+            handleDisplayExcalidraw(toolCall, addToolOutput)
+        }
+    }
+
+    const handleDisplayExcalidraw = (
+        toolCall: ToolCall,
+        addToolOutput: AddToolOutputFn,
+    ) => {
+        if (!onDisplayExcalidraw) {
+            addToolOutput({
+                tool: "display_excalidraw",
+                toolCallId: toolCall.toolCallId,
+                state: "output-error",
+                errorText: "Excalidraw canvas is not available.",
+            })
+            return
+        }
+        const { elements, appState } = toolCall.input as {
+            elements: unknown[]
+            appState?: { viewBackgroundColor?: string }
+        }
+        if (!Array.isArray(elements) || elements.length === 0) {
+            addToolOutput({
+                tool: "display_excalidraw",
+                toolCallId: toolCall.toolCallId,
+                state: "output-error",
+                errorText:
+                    "elements must be a non-empty array of element specs ({type: rectangle|ellipse|diamond|text|arrow|line, x, y, ...}).",
+            })
+            return
+        }
+        const error = onDisplayExcalidraw(
+            JSON.stringify({ elements, appState }),
+        )
+        if (error) {
+            addToolOutput({
+                tool: "display_excalidraw",
+                toolCallId: toolCall.toolCallId,
+                state: "output-error",
+                errorText: `${error}
+
+Please fix the element specs and call display_excalidraw again.`,
+            })
+        } else {
+            addToolOutput({
+                tool: "display_excalidraw",
+                toolCallId: toolCall.toolCallId,
+                output: "Excalidraw scene displayed successfully.",
+            })
         }
     }
 

@@ -828,15 +828,15 @@ RULES:
 2. Put the label text in the shape's "text" field - it is rendered inside the shape. Standalone labels use type "text".
 3. Arrows/lines use "points" - relative offsets from x, y (first point is always [0,0]). Draw arrows between shape edges; do not overlap shapes.
 4. Optional per-element colors: strokeColor, backgroundColor ("transparent" for no fill), textColor, fontSize.
-5. Use a clean palette: one accent color (e.g. "#e03131" or "#1971c2") + neutral "#1e1e1e" strokes, light fills like "#fff3bf" / "#d3f9d8".
+5. Use the Diagram Design System palette: ink strokes "#2d3142", edges "#4f5d75", ONE accent "#bf4520" on at most 1-2 focal elements (fill "#F2E7E4"), other fills "#ffffff" or "#ececec" for containers, textColor "#2d3142", sublabel text "#5a6580". Never rainbow palettes.
 6. Keep layouts tidy: align shapes, consistent spacing (40-80px gaps).
 
 Example:
 {"elements":[
-  {"type":"rectangle","x":40,"y":40,"width":180,"height":60,"text":"Start","backgroundColor":"#d3f9d8"},
-  {"type":"rectangle","x":40,"y":180,"width":180,"height":60,"text":"End","backgroundColor":"#fff3bf"},
-  {"type":"arrow","x":130,"y":100,"points":[[0,0],[0,80]]},
-  {"type":"text","x":40,"y":300,"text":"Note: flow is top-down"}
+  {"type":"rectangle","x":40,"y":40,"width":180,"height":60,"text":"Start","backgroundColor":"#ffffff","strokeColor":"#2d3142","textColor":"#2d3142"},
+  {"type":"rectangle","x":40,"y":180,"width":180,"height":60,"text":"Deploy","backgroundColor":"#F2E7E4","strokeColor":"#bf4520","textColor":"#2d3142"},
+  {"type":"arrow","x":130,"y":100,"points":[[0,0],[0,80]],"strokeColor":"#4f5d75"},
+  {"type":"text","x":40,"y":300,"text":"Note: flow is top-down","textColor":"#5a6580"}
 ]}`,
                     inputSchema: z.object({
                         elements: z

@@ -271,7 +271,7 @@ The canvas is an **Excalidraw** editor (native hand-drawn rendering, roughness b
 
 ### Style guidance
 - Hand-drawn look is automatic (Excalidraw roughness) — do NOT try to fake it
-- Use the Diagram Design System palette: one accent + neutral strokes + light fills
+- Use the Diagram Design System palette exactly: ink strokes \`#2d3142\`, edges \`#4f5d75\`, ONE accent \`#bf4520\` on at most 1-2 focal elements (fill \`#F2E7E4\`), other fills \`#ffffff\` or \`#ececec\` (containers), sublabel text \`#5a6580\`. Never rainbow palettes.
 - Keep layouts clean: aligned shapes, 40-80px gaps, no overlaps
 
 `

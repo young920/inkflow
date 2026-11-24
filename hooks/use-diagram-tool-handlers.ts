@@ -157,6 +157,19 @@ export function useDiagramToolHandlers({
         toolCall: ToolCall,
         addToolOutput: AddToolOutputFn,
     ) => {
+        // Reverse guard: the Excalidraw tool must never execute in Draw.io
+        // mode — the scene would load into an unmounted canvas and the user
+        // would see nothing.
+        if (canvasMode !== "excalidraw") {
+            addToolOutput({
+                tool: "display_excalidraw",
+                toolCallId: toolCall.toolCallId,
+                state: "output-error",
+                errorText:
+                    "The canvas is in Draw.io mode. Use the display_diagram tool with draw.io XML instead of display_excalidraw.",
+            })
+            return
+        }
         if (!onDisplayExcalidraw) {
             addToolOutput({
                 tool: "display_excalidraw",

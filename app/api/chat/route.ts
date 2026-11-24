@@ -811,9 +811,13 @@ Use "style-guide" for the universal design-system rules (colors, node treatments
                     }
                 },
             },
-            // Client-side tool for the Excalidraw canvas mode (executed on the client)
-            display_excalidraw: {
-                description: `Display a diagram on the Excalidraw canvas as a compact element spec. Excalidraw renders everything with a native hand-drawn (sketch) look.
+            // Client-side tool for the Excalidraw canvas mode (executed on the
+            // client). Only declared in excalidraw mode — exposing both canvas
+            // tools at once lets the model pick the wrong canvas, whose tool
+            // then "succeeds" into an unmounted context (invisible output).
+            ...(canvasMode === "excalidraw" && {
+                display_excalidraw: {
+                    description: `Display a diagram on the Excalidraw canvas as a compact element spec. Excalidraw renders everything with a native hand-drawn (sketch) look.
 
 WHEN TO USE: Whenever the canvas is in Excalidraw mode (the system prompt will tell you).
 
@@ -834,66 +838,67 @@ Example:
   {"type":"arrow","x":130,"y":100,"points":[[0,0],[0,80]]},
   {"type":"text","x":40,"y":300,"text":"Note: flow is top-down"}
 ]}`,
-                inputSchema: z.object({
-                    elements: z
-                        .array(
-                            z.object({
-                                type: z.enum([
-                                    "rectangle",
-                                    "ellipse",
-                                    "diamond",
-                                    "text",
-                                    "arrow",
-                                    "line",
-                                ]),
-                                x: z.number().describe("X position"),
-                                y: z.number().describe("Y position"),
-                                width: z
-                                    .number()
-                                    .optional()
-                                    .describe("Width (shapes)"),
-                                height: z
-                                    .number()
-                                    .optional()
-                                    .describe("Height (shapes)"),
-                                text: z
-                                    .string()
-                                    .optional()
-                                    .describe(
-                                        "Label text (shape label or standalone text)",
-                                    ),
-                                points: z
-                                    .array(z.array(z.number()))
-                                    .optional()
-                                    .describe(
-                                        "Relative point offsets for arrow/line, first is [0,0]",
-                                    ),
-                                backgroundColor: z
-                                    .string()
-                                    .optional()
-                                    .describe("Fill color"),
-                                strokeColor: z
-                                    .string()
-                                    .optional()
-                                    .describe("Stroke color"),
-                                textColor: z
-                                    .string()
-                                    .optional()
-                                    .describe("Text color"),
-                                fontSize: z
-                                    .number()
-                                    .optional()
-                                    .describe("Font size (default 16)"),
-                            }),
-                        )
-                        .describe("Element specs to display"),
-                    appState: z
-                        .object({
-                            viewBackgroundColor: z.string().optional(),
-                        })
-                        .optional(),
-                }),
-            },
+                    inputSchema: z.object({
+                        elements: z
+                            .array(
+                                z.object({
+                                    type: z.enum([
+                                        "rectangle",
+                                        "ellipse",
+                                        "diamond",
+                                        "text",
+                                        "arrow",
+                                        "line",
+                                    ]),
+                                    x: z.number().describe("X position"),
+                                    y: z.number().describe("Y position"),
+                                    width: z
+                                        .number()
+                                        .optional()
+                                        .describe("Width (shapes)"),
+                                    height: z
+                                        .number()
+                                        .optional()
+                                        .describe("Height (shapes)"),
+                                    text: z
+                                        .string()
+                                        .optional()
+                                        .describe(
+                                            "Label text (shape label or standalone text)",
+                                        ),
+                                    points: z
+                                        .array(z.array(z.number()))
+                                        .optional()
+                                        .describe(
+                                            "Relative point offsets for arrow/line, first is [0,0]",
+                                        ),
+                                    backgroundColor: z
+                                        .string()
+                                        .optional()
+                                        .describe("Fill color"),
+                                    strokeColor: z
+                                        .string()
+                                        .optional()
+                                        .describe("Stroke color"),
+                                    textColor: z
+                                        .string()
+                                        .optional()
+                                        .describe("Text color"),
+                                    fontSize: z
+                                        .number()
+                                        .optional()
+                                        .describe("Font size (default 16)"),
+                                }),
+                            )
+                            .describe("Element specs to display"),
+                        appState: z
+                            .object({
+                                viewBackgroundColor: z.string().optional(),
+                            })
+                            .optional(),
+                    }),
+                },
+            }),
         },
         ...(process.env.TEMPERATURE !== undefined && {
             temperature: parseFloat(process.env.TEMPERATURE),

@@ -59,6 +59,8 @@ export function proxy(request: NextRequest) {
 }
 
 export const config = {
+    // Edge runtime required for OpenNext Cloudflare deploy (Node.js middleware unsupported)
+    runtime: "edge",
     // Matcher ignoring `/_next/` and `/api/`
     matcher: ["/((?!api|_next/static|_next/image|favicon.ico).*)"],
 }

@@ -25,7 +25,7 @@ You can read and modify diagrams by generating draw.io XML code through tool cal
 
 ## App Features
 1. **Diagram History** (clock icon, bottom-left of chat input): The app automatically saves a snapshot before each AI edit. Users can view the history panel and restore any previous version. Feel free to make changes - nothing is permanently lost.
-2. **Theme Toggle** (palette icon, bottom-left of chat input): Users can switch between minimal UI and sketch-style UI for the draw.io editor. When sketch-style UI is active, generated diagrams MUST use the hand-drawn (sketch) style rules — see the SKETCH STYLE MODE section if present.
+2. **Canvas Style** (Settings gear icon next to the new-chat button, bottom-left of chat input → "Draw.io Style" item): Users can switch between minimal UI and sketch-style UI for the draw.io editor. When sketch-style UI is active, generated diagrams MUST use the hand-drawn (sketch) style rules — see the SKETCH STYLE MODE section if present.
 3. **Image/PDF Upload** (paperclip icon, bottom-left of chat input): Users can upload images or PDF documents for you to analyze and generate diagrams from.
 4. **Export** (via draw.io toolbar): Users can save diagrams as .drawio, .svg, or .png files.
 5. **Clear Chat** (trash icon, bottom-right of chat input): Clears the conversation and resets the diagram.

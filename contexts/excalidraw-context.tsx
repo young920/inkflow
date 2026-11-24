@@ -4,6 +4,8 @@ import type { ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types"
 import { createContext, useCallback, useContext, useRef, useState } from "react"
 import {
     type ConvertedElement,
+    convertSpecToElements,
+    type ExcalidrawElementSpec,
     type ExcalidrawSceneSpec,
     isExcalidrawJson,
     parseExcalidrawScene,
@@ -58,9 +60,21 @@ export function ExcalidrawProvider({
             if (isExcalidrawJson(input)) {
                 try {
                     const file = JSON.parse(input.trim())
-                    parsedElements = Array.isArray(file?.elements)
-                        ? (file.elements as ConvertedElement[])
-                        : null
+                    if (file?.type === "excalidraw") {
+                        // Real .excalidraw file: elements are full internal
+                        // elements, restoreElements handles them directly.
+                        parsedElements = Array.isArray(file.elements)
+                            ? (file.elements as ConvertedElement[])
+                            : null
+                    } else {
+                        // Bare {elements:[...]} wrapper — these are AI specs
+                        // (shape+text merged) and need conversion first;
+                        // restoreElements silently drops spec-only fields
+                        // like `text` on shapes.
+                        parsedElements = convertSpecToElements(
+                            file.elements as ExcalidrawElementSpec[],
+                        )
+                    }
                 } catch {
                     return "Invalid Excalidraw JSON file"
                 }
@@ -145,4 +159,4 @@ export function useExcalidraw() {
 }
 
 // Re-export so callers don't need the converter module for typing
-export type { ExcalidrawSceneSpec }
+export type { ExcalidrawElementSpec, ExcalidrawSceneSpec }

@@ -148,10 +148,35 @@ const results = [
             note: `${body.length} bytes`,
         }),
     ),
+    // The offline canvas. Without public/drawio/ the app still runs, but its
+    // iframe points at embed.diagrams.net — so a green run here is what
+    // distinguishes an offline desktop app from one that needs the CDN.
+    // draw.io's index.html is only ~4 KB and pulls in js/ dynamically, so check
+    // the entry module too or a truncated copy would still pass. (js/main.js is
+    // a 447-byte legacy stub; index.html loads js/bootstrap.js.)
+    await check(
+        "offline draw.io canvas entry",
+        `${base}/drawio/index.html`,
+        (_res, body) => ({
+            ok:
+                !body.includes("<!DOCTYPE html><!--") &&
+                body.includes("js/bootstrap.js"),
+            note: `${body.length} bytes`,
+        }),
+    ),
+    await check(
+        "offline draw.io bootstrap module",
+        `${base}/drawio/js/bootstrap.js`,
+        (_res, body) => ({
+            ok: body.length > 5000,
+            note: `${body.length} bytes`,
+        }),
+    ),
 ]
 
 // One assertion per guide, but only the failures are worth printing — 52 PASS
 // lines would bury the checks that actually matter.
+const guideResults = []
 for (const name of guides) {
     const ok = await check(
         `guide ${name}`,
@@ -161,13 +186,13 @@ for (const name of guides) {
             note: `${body.length} bytes`,
         }),
     )
-    if (ok) results.push(true)
-    else results.push(false)
+    guideResults.push(ok)
+    results.push(ok)
 }
 
-const missing = guides.length - results.slice(3).filter(Boolean).length
+const substantive = guideResults.filter(Boolean).length
 console.log(
-    `[verify] knowledge base: ${guides.length - missing}/${guides.length} guides substantive`,
+    `[verify] knowledge base: ${substantive}/${guides.length} guides substantive`,
 )
 
 try {

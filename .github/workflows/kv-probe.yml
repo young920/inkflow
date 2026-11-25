@@ -1,0 +1,58 @@
+name: KV Namespace Probe
+
+# One-off infrastructure check: does the CI CLOUDFLARE_API_TOKEN allow
+# listing/creating Workers KV namespaces? Used to wire the online free-tier
+# quota (5 requests/day) onto a KV namespace. Namespace IDs are not secrets.
+
+on:
+  workflow_dispatch:
+
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    steps:
+      - name: List KV namespaces
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          RESP=$(curl -s -w '\n%{http_code}' -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
+            "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/storage/kv/namespaces?per_page=100")
+          CODE=$(echo "$RESP" | tail -1)
+          BODY=$(echo "$RESP" | head -n -1)
+          echo "list http_status=$CODE"
+          if [ "$CODE" != "200" ]; then
+            echo "::notice::token lacks KV list permission (HTTP $CODE)"
+            echo "$BODY" | jq -r '.errors' 2>/dev/null || true
+            exit 0
+          fi
+          echo "$BODY" | jq -r '.result[] | "\(.title) \(.id)"'
+
+      - name: Ensure quota namespace exists
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          EXISTING=$(curl -s -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
+            "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/storage/kv/namespaces?per_page=100" \
+            | jq -r '.result[]? | select(.title=="next-ai-drawio-quota") | .id')
+          if [ -n "$EXISTING" ] && [ "$EXISTING" != "null" ]; then
+            echo "::notice::QUOTA_KV_ID=$EXISTING (already exists)"
+            echo "QUOTA_KV_ID=$EXISTING"
+            exit 0
+          fi
+          CREATE=$(curl -s -w '\n%{http_code}' -X POST -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
+            -H "Content-Type: application/json" \
+            -d '{"title":"next-ai-drawio-quota"}' \
+            "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/storage/kv/namespaces")
+          CODE=$(echo "$CREATE" | tail -1)
+          BODY=$(echo "$CREATE" | head -n -1)
+          echo "create http_status=$CODE"
+          if [ "$CODE" = "200" ] || [ "$CODE" = "201" ]; then
+            ID=$(echo "$BODY" | jq -r '.result.id')
+            echo "::notice::QUOTA_KV_ID=$ID (created)"
+            echo "QUOTA_KV_ID=$ID"
+          else
+            echo "::notice::token lacks KV create permission (HTTP $CODE)"
+            echo "$BODY" | jq -r '.errors' 2>/dev/null || true
+          fi

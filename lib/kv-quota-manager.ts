@@ -35,21 +35,27 @@ type KVNamespaceLike = {
     ) => Promise<void>
 }
 
-// Timezone for daily quota reset, shared with the DynamoDB backend
-const QUOTA_TIMEZONE = (() => {
+// Timezone for daily quota reset. Read lazily: on Cloudflare Workers the
+// env polyfill is populated per request, so module-scope process.env reads
+// (e.g. `const X = process.env.Y`) see an empty object at import time.
+let cachedTimezone: string | undefined
+
+function getQuotaTimezone(): string {
+    if (cachedTimezone) return cachedTimezone
     const tz = process.env.QUOTA_TIMEZONE || "UTC"
     try {
         new Intl.DateTimeFormat("en-CA", { timeZone: tz }).format(new Date())
-        return tz
+        cachedTimezone = tz
     } catch {
         console.warn(`[quota-kv] Invalid QUOTA_TIMEZONE "${tz}", using UTC`)
-        return "UTC"
+        cachedTimezone = "UTC"
     }
-})()
+    return cachedTimezone
+}
 
 function getTodayInTimezone(): string {
     return new Intl.DateTimeFormat("en-CA", {
-        timeZone: QUOTA_TIMEZONE,
+        timeZone: getQuotaTimezone(),
     }).format(new Date())
 }
 

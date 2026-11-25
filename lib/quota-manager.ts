@@ -11,10 +11,15 @@ import * as dynamo from "./dynamo-quota-manager"
 import type { QuotaCheckResult, QuotaLimits } from "./kv-quota-manager"
 import * as kv from "./kv-quota-manager"
 
-const kvEnabled = process.env.QUOTA_PROVIDER === "kv"
+// Read lazily (inside the function, not at module scope): Cloudflare Workers
+// populates process.env per request, so a module-scope const would be false
+// for the whole isolate lifetime and silently disable the online quota.
+function isKvEnabled(): boolean {
+    return process.env.QUOTA_PROVIDER === "kv"
+}
 
 export function isQuotaEnabled(): boolean {
-    return dynamo.isQuotaEnabled() || kvEnabled
+    return dynamo.isQuotaEnabled() || isKvEnabled()
 }
 
 export async function checkAndIncrementRequest(
@@ -24,7 +29,7 @@ export async function checkAndIncrementRequest(
     if (dynamo.isQuotaEnabled()) {
         return dynamo.checkAndIncrementRequest(userId, limits)
     }
-    if (kvEnabled) {
+    if (isKvEnabled()) {
         return kv.checkAndIncrementRequest(userId, limits)
     }
     return { allowed: true }

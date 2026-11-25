@@ -58,6 +58,48 @@ const standaloneDir = join(rootDir, ".next", "standalone")
 const staticDir = join(rootDir, ".next", "static")
 const targetDir = join(rootDir, "electron-standalone")
 
+/**
+ * Top-level entries of the standalone output that must NOT reach the Electron
+ * payload.
+ *
+ * Next.js' file tracing copies the whole project tree into `.next/standalone`,
+ * which includes `release/` (the previous electron-builder output, ~900 MB) and
+ * `electron-standalone/` (this script's own staging directory). Shipping them
+ * is doubly bad:
+ *   - `release/win-unpacked/*.exe` nested inside `resources/standalone/` makes
+ *     electron-builder's code-sign walk recurse into a full copy of the app,
+ *     which also re-triggers its winCodeSign tool download.
+ *   - `electron-standalone/` nests itself, so every build makes the next one
+ *     bigger.
+ * The rest are dev-only files that the runtime never reads.
+ */
+const SKIP_ENTRIES = new Set([
+    "release",
+    "electron-standalone",
+    ".git",
+    "coverage",
+    "dist-electron",
+    "CLAUDE.md",
+    "README.md",
+    "LICENSE",
+    "Dockerfile",
+    "docker-compose.yml",
+    "biome.json",
+    "components.json",
+    "edgeone.json",
+    "vercel.json",
+    "opencode.json",
+    "ai-models.json",
+    "env.example",
+    "package-lock.json",
+    "playwright.config.ts",
+    "vitest.config.mts",
+    "tsconfig.tsbuildinfo",
+    ".spec-workflow",
+    ".claude",
+    ".playwright-mcp",
+])
+
 console.log("Preparing Electron build...")
 
 // Clean target directory
@@ -69,9 +111,16 @@ if (existsSync(targetDir)) {
 // Create target directory
 mkdirSync(targetDir, { recursive: true })
 
-// Copy standalone (includes node_modules)
+// Copy standalone (includes node_modules), skipping build output and this
+// script's own staging directory so the payload cannot nest itself.
 console.log("Copying standalone directory...")
-copyDereferenced(standaloneDir, targetDir)
+for (const entry of readdirSync(standaloneDir)) {
+    if (SKIP_ENTRIES.has(entry)) {
+        console.log(`  skipping ${entry}`)
+        continue
+    }
+    copyDereferenced(join(standaloneDir, entry), join(targetDir, entry))
+}
 
 // Copy static files
 console.log("Copying static files...")

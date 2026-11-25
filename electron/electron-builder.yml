@@ -10,13 +10,32 @@ directories:
 afterPack: ./scripts/afterPack.cjs
 
 files:
+  # NOTE: do NOT add a `{ from: ".", filter: [...] }` entry here.
+  # electron-builder feeds such an entry into its node_modules matcher, which
+  # then prepends `**/*` and packs the entire root node_modules (~570 MB) into
+  # app.asar. Plain string patterns are the supported way to include root
+  # files: they are ignored by the node_modules matcher and only reach the
+  # app matcher.
+  - package.json
   - from: dist-electron
     to: dist-electron
     filter:
       - "**/*"
-  - from: .
-    filter:
-      - package.json
+  # The Electron payload is only the bundled main/preload process (dist-electron,
+  # ~1 MB). The Next.js server is NOT part of the asar — it runs from
+  # resources/standalone, which ships its own node_modules via extraResources
+  # below. The main process requires nothing but `electron` and Node builtins,
+  # so packing the project's production dependencies here (next, react, the
+  # @ai-sdk/* and @aws-sdk/* families — ~595 MB) only bloats the installer.
+  - "!**/node_modules/**/*"
+
+# Only ship the locales we actually support (the app is zh/en). Electron
+# bundles ~55 language packs (~45 MB) by default.
+electronLanguages:
+  - zh-CN
+  - en-US
+
+compression: maximum
 
 asarUnpack:
   - "**/*.node"

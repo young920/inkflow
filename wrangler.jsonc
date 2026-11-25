@@ -17,7 +17,18 @@
             "service": "next-ai-draw-io-worker"
         }
     ],
+    // Daily request quota for the free online demo tier (see lib/quota-manager.ts).
+    // Namespace next-ai-drawio-quota is managed by .github/workflows/kv-probe.yml.
+    "kv_namespaces": [
+        {
+            "binding": "QUOTA_KV",
+            "id": "535021e481b94f8d9977e390be7bb784"
+        }
+    ],
     "vars": {
-        "OPENAI_BASE_URL": "https://ai.qingxiaoyun.net/v1"
+        "OPENAI_BASE_URL": "https://ai.qingxiaoyun.net/v1",
+        "QUOTA_PROVIDER": "kv",
+        "DAILY_REQUEST_LIMIT": "5",
+        "QUOTA_TIMEZONE": "Asia/Shanghai"
     }
 }

@@ -167,6 +167,8 @@
         "invalidAccessCode": "無效或缺少存取碼。請在設定中配置。",
         "networkError": "網路錯誤。請檢查您的連線。",
         "resourceLimit": "服務暫時過載（伺服器資源超限）。請稍後重試或簡化請求。",
+        "notConfigured": "服務未設定 AI 模型或 API 金鑰，請在設定中檢查配置。",
+        "serverError": "服務暫時不可用，請稍後重試。",
         "retryLimit": "已達自動重試限制（{max}）。請手動重試。",
         "continuationRetryLimit": "已達繼續重試限制（{max}）。圖表可能過於複雜。",
         "validationFailed": "圖表驗證失敗。請嘗試重新產生。",

@@ -97,7 +97,19 @@ export default function Home() {
             !!(window as unknown as { electronAPI?: unknown }).electronAPI
         if (electronDetected) {
             setIsElectron(true)
-            setDrawioBaseUrl(`${window.location.origin}/drawio/index.html`)
+            const localUrl = `${window.location.origin}/drawio/index.html`
+            // public/drawio/ is a gitignored opt-in offline bundle. Only
+            // switch to it when the assets actually exist; otherwise keep
+            // the CDN default so the canvas stays usable in Electron.
+            fetch(localUrl, { method: "HEAD" })
+                .then((res) => {
+                    if (res.ok) setDrawioBaseUrl(localUrl)
+                })
+                .catch(() => {
+                    // Network hiccup on localhost — CDN fallback is fine
+                })
+                .finally(() => setIsLoaded(true))
+            return
         }
 
         setIsLoaded(true)

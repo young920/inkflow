@@ -49,6 +49,22 @@ import { DevXmlSimulator } from "./dev-xml-simulator"
 // localStorage keys for persistence
 const STORAGE_SESSION_ID_KEY = "next-ai-draw-io-session-id"
 
+// Patterns that indicate the server itself is not configured (missing model,
+// missing API key, missing access code). These are actionable for the user
+// instead of being raw technical errors.
+const CONFIG_ERROR_PATTERNS = [
+    "environment variable is required",
+    "AI_MODEL",
+    "OPENAI_API_KEY",
+    "API key",
+    "api key",
+    "is not configured",
+]
+
+function isConfigurationError(message: string): boolean {
+    return CONFIG_ERROR_PATTERNS.some((pattern) => message.includes(pattern))
+}
+
 // sessionStorage keys
 const SESSION_STORAGE_INPUT_KEY = "next-ai-draw-io-input"
 
@@ -394,6 +410,9 @@ export default function ChatPanel({
             await handleToolCall({ toolCall }, addToolOutput)
         },
         onError: (error) => {
+            // Friendly message for the user; null means "not classified yet"
+            let friendlyMessage: string | null = null
+
             // Handle server-side quota limit (429 response)
             // AI SDK puts the full response body in error.message for non-OK responses
             try {
@@ -409,6 +428,17 @@ export default function ChatPanel({
                 if (data.type === "tpm") {
                     quotaManager.showTPMLimitToast(data.limit)
                     return
+                }
+                // Structured server error: surface only the message field, never
+                // the raw JSON payload (it can carry stack traces / local paths).
+                if (typeof data.error === "string" && data.error) {
+                    if (data.error.includes("Invalid or missing access code")) {
+                        friendlyMessage = dict.errors.invalidAccessCode
+                    } else if (isConfigurationError(data.error)) {
+                        friendlyMessage = dict.errors.notConfigured
+                    } else {
+                        friendlyMessage = data.error
+                    }
                 }
             } catch {
                 // Not JSON, fall through to string matching for backwards compatibility
@@ -439,7 +469,9 @@ export default function ChatPanel({
             // Translate technical errors into user-friendly messages
             // The server now handles detailed error messages, so we can display them directly.
             // But we still handle connection/network errors that happen before reaching the server.
-            let friendlyMessage = error.message
+            if (friendlyMessage === null) {
+                friendlyMessage = error.message
+            }
 
             // Simple check for network errors if message is generic
             if (friendlyMessage === "Failed to fetch") {

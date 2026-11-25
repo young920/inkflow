@@ -56,7 +56,9 @@ push-via-ec2.sh
 /dist-electron/
 /release/
 /electron-standalone/
-# Draw.io static files (downloaded during CI build)
+# Draw.io webapp for the offline desktop canvas (fetch with `npm run fetch:drawio`,
+# also run by `npm run electron:prepare`). Gitignored because it is ~115 MB of
+# third-party code; without it the app falls back to the embed.diagrams.net CDN.
 public/drawio/
 *.dmg
 *.exe

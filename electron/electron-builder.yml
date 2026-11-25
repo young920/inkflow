@@ -82,6 +82,11 @@ dmg:
 # Windows configuration
 win:
   icon: resources/icon.png
+  # Both arches in ONE installer. Splitting them per-arch would halve the
+  # download (~110 MB each), but electron-builder merges same-named targets
+  # back together, and a single file removes the "downloaded the wrong
+  # architecture" failure mode — worth more than the size for a desktop app
+  # users install by hand.
   target:
     - target: nsis
       arch:

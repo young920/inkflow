@@ -36,3 +36,19 @@ services:
 | リモート/サーバー | `http://YOUR_SERVER_IP:8080` |
 
 **`http://drawio:8080` のような Docker 内部のエイリアスは絶対に使用しないでください。** ブラウザはこれらを名前解決できません。
+
+## デスクトップアプリ（Electron）
+
+デスクトップアプリは `NEXT_PUBLIC_DRAWIO_BASE_URL` を**使用しません**。`app/[lang]/page.tsx` がアプリ自身のローカルサーバー上の `/drawio/index.html` を確認し、存在すればそれを使います——キャンバスはネットワークなしで描画できます。
+
+オフラインバンドルを取得します（公式 `draw.war` リリース成果物、展開後約 115 MB）：
+
+```bash
+npm run fetch:drawio
+```
+
+この手順は `npm run electron:prepare` に組み込まれており、すべての `npm run dist:*` から呼ばれます。冪等であり、失敗してもビルドは中断しません（その場合 `embed.diagrams.net` CDN にフォールバックします）。`DRAWIO_VERSION=v28.1.2` でバージョン固定、`DRAWIO_WAR_URL` でダウンロードURLを完全に差し替えできます。
+
+`public/drawio/` は gitignore 対象です——サードパーティコードなので、コミットせずビルド時に取得します。
+
+> **注意：** e2e テストはこのバンドルに依存します。ない場合、キャンバスを待つテストは CDN にフォールバックするためタイムアウトします。

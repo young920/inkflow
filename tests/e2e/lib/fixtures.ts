@@ -12,7 +12,33 @@ import { createMockSSEResponse, createTextOnlyResponse } from "./helpers"
 export const test = base.extend<{
     /** Page with iframe already loaded */
     appPage: Page
+    /** Auto-applied: makes every page look like the desktop runtime. */
+    electronBridge: undefined
 }>({
+    /**
+     * Makes every page look like it is running inside the desktop app.
+     *
+     * `app/[lang]/page.tsx` only takes the offline-bundle path when the Electron
+     * preload bridge exists; without it the app points the iframe at
+     * embed.diagrams.net and the canvas needs internet. Injecting the bridge
+     * keeps e2e faithful to the shipped desktop runtime (and runnable offline).
+     *
+     * Precondition: `public/drawio/` must exist, otherwise the app falls back to
+     * the CDN and any test waiting on the canvas will time out. Produce it with
+     * `npm run fetch:drawio` (also run by `npm run electron:prepare`).
+     */
+    electronBridge: [
+        async ({ page }, use) => {
+            await page.addInitScript(() => {
+                Object.defineProperty(window, "electronAPI", {
+                    value: { getAppVersion: () => "0.0.0-e2e" },
+                    configurable: true,
+                })
+            })
+            await use(undefined)
+        },
+        { auto: true },
+    ],
     appPage: async ({ page }, use) => {
         await page.goto("/", { waitUntil: "networkidle" })
         await page

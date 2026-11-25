@@ -13,7 +13,9 @@ import { useDiagramToolHandlers } from "@/hooks/use-diagram-tool-handlers"
  * payload shapes the server's tool schemas produce.
  *
  * The one path this file does NOT cover is the model actually choosing to emit
- * the tool call — that needs a live provider (see docs/desktop-app.md).
+ * the tool call — that needs a live provider. `scripts/probe-drawio-canvas.mjs`
+ * covers the other half (the canvas actually holding a diagram) against a real
+ * bundled draw.io, without one.
  */
 
 type ToolOutput = {

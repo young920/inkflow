@@ -5,7 +5,13 @@ export default defineConfig({
     fullyParallel: true,
     forbidOnly: !!process.env.CI,
     retries: process.env.CI ? 2 : 0,
-    workers: process.env.CI ? 1 : undefined,
+    // Serial execution, even locally. Every spec boots the full offline draw.io
+    // bundle (~21 MB integrate.min.js + ~11 MB app.min.js) through the dev
+    // server, and all 62 specs share one 30 s iframe-visible readiness
+    // timeout. Measured on this machine: CPU-count workers flake 0–6 failures
+    // per run on that timeout (contention pushes draw.io boot past 30 s);
+    // workers=1 has never failed. ~2.7 min beats a red run.
+    workers: 1,
     reporter: process.env.CI ? [["list"], ["html"]] : "html",
     webServer: {
         command: process.env.CI ? "npm run start" : "npm run dev",

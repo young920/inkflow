@@ -1,6 +1,6 @@
 appId: com.nextaidrawio.app
-productName: Next AI Draw.io
-copyright: Copyright © 2024 Next AI Draw.io
+productName: Inkflow
+copyright: Copyright © 2024 Inkflow
 electronVersion: 39.2.7
 
 directories:
@@ -109,7 +109,7 @@ nsis:
 linux:
   icon: resources/icon.png
   category: Office
-  maintainer: Next AI Draw.io <nextaidrawio@users.noreply.github.com>
+  maintainer: Inkflow <nextaidrawio@users.noreply.github.com>
   target:
     - target: AppImage
       arch:

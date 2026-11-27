@@ -1431,7 +1431,7 @@ export default function ChatPanel({
                                 // so it reads on both light and dark themes —
                                 // no separate dark-mode variant needed.
                                 src="/favicon-192x192.png"
-                                alt="Next AI Drawio"
+                                alt="Inkflow"
                                 width={isMobile ? 24 : 28}
                                 height={isMobile ? 24 : 28}
                                 className="rounded flex-shrink-0"
@@ -1439,7 +1439,7 @@ export default function ChatPanel({
                             <h1
                                 className={`${isMobile ? "text-sm" : "text-base"} font-semibold tracking-tight whitespace-nowrap`}
                             >
-                                Next AI Drawio
+                                Inkflow
                             </h1>
                         </div>
                     </button>

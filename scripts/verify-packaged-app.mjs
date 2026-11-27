@@ -23,7 +23,7 @@ import { fileURLToPath } from "node:url"
 const rootDir = join(fileURLToPath(new URL(".", import.meta.url)), "..")
 const exePath =
     process.argv[2] ??
-    join(rootDir, "release", "win-unpacked", "Next AI Draw.io.exe")
+    join(rootDir, "release", "win-unpacked", "Inkflow.exe")
 
 /**
  * Every TCP port currently in the LISTEN state.

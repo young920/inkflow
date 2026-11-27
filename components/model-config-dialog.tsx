@@ -6,6 +6,7 @@ import {
     ChevronRight,
     Clock,
     Cloud,
+    CloudDownload,
     Eye,
     EyeOff,
     Key,
@@ -68,6 +69,26 @@ interface ModelConfigDialogProps {
 }
 
 type ValidationStatus = "idle" | "validating" | "success" | "error"
+
+// Providers whose full model list can be pulled via an OpenAI-compatible
+// GET {baseUrl}/models endpoint (see app/api/fetch-models/route.ts)
+const FETCHABLE_PROVIDERS = new Set([
+    "openai",
+    "azure",
+    "openrouter",
+    "deepseek",
+    "siliconflow",
+    "ollama",
+    "gateway",
+    "sglang",
+    "doubao",
+    "modelscope",
+    "minimax",
+    "glm",
+    "qwen",
+    "kimi",
+    "qiniu",
+])
 
 // Provider logo component
 function ProviderLogo({
@@ -166,6 +187,10 @@ export function ModelConfigDialog({
         modelId: string
         message: string
     } | null>(null)
+    const [fetchModelsState, setFetchModelsState] = useState<{
+        status: "idle" | "fetching" | "done" | "error"
+        message: string
+    }>({ status: "idle", message: "" })
 
     const {
         config,
@@ -250,6 +275,55 @@ export function ModelConfigDialog({
     const handleDeleteModel = (modelConfigId: string) => {
         if (!selectedProviderId) return
         deleteModel(selectedProviderId, modelConfigId)
+    }
+
+    // Pull the full model list from the provider's /models endpoint and add
+    // every model that isn't configured yet (unvalidated — run 测试 after).
+    const handleFetchAllModels = async () => {
+        if (!selectedProvider || !selectedProviderId) return
+        setFetchModelsState({ status: "fetching", message: "" })
+        try {
+            const response = await fetch("/api/fetch-models", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                    provider: selectedProvider.provider,
+                    apiKey: selectedProvider.apiKey,
+                    baseUrl: selectedProvider.baseUrl,
+                }),
+            })
+            const data = await response.json()
+            if (!data.ok || !Array.isArray(data.models)) {
+                setFetchModelsState({
+                    status: "error",
+                    message: data.error || dict.modelConfig.fetchModelsFailed,
+                })
+                return
+            }
+            const existing = new Set(
+                selectedProvider.models.map((m) => m.modelId),
+            )
+            const newIds = (data.models as string[]).filter(
+                (id) => !existing.has(id),
+            )
+            for (const id of newIds) {
+                addModel(selectedProviderId, id)
+            }
+            setFetchModelsState({
+                status: "done",
+                message:
+                    newIds.length > 0
+                        ? formatMessage(dict.modelConfig.fetchModelsAdded, {
+                              count: newIds.length,
+                          })
+                        : dict.modelConfig.fetchModelsNoneNew,
+            })
+        } catch {
+            setFetchModelsState({
+                status: "error",
+                message: dict.modelConfig.fetchModelsFailed,
+            })
+        }
     }
 
     // Handle deleting the provider
@@ -1263,6 +1337,55 @@ export function ModelConfigDialog({
                                         icon={Sparkles}
                                         action={
                                             <div className="flex items-center gap-2">
+                                                {FETCHABLE_PROVIDERS.has(
+                                                    selectedProvider.provider,
+                                                ) && (
+                                                    <div className="flex items-center gap-1.5">
+                                                        <Button
+                                                            variant="outline"
+                                                            size="sm"
+                                                            className="h-8 rounded-lg"
+                                                            onClick={
+                                                                handleFetchAllModels
+                                                            }
+                                                            disabled={
+                                                                fetchModelsState.status ===
+                                                                "fetching"
+                                                            }
+                                                        >
+                                                            {fetchModelsState.status ===
+                                                            "fetching" ? (
+                                                                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                                                            ) : (
+                                                                <CloudDownload className="h-3.5 w-3.5 mr-1" />
+                                                            )}
+                                                            {
+                                                                dict.modelConfig
+                                                                    .fetchAllModels
+                                                            }
+                                                        </Button>
+                                                        {fetchModelsState.status !==
+                                                            "idle" &&
+                                                            fetchModelsState.message && (
+                                                                <span
+                                                                    className={cn(
+                                                                        "text-[11px] max-w-40 truncate",
+                                                                        fetchModelsState.status ===
+                                                                            "error"
+                                                                            ? "text-destructive"
+                                                                            : "text-success",
+                                                                    )}
+                                                                    title={
+                                                                        fetchModelsState.message
+                                                                    }
+                                                                >
+                                                                    {
+                                                                        fetchModelsState.message
+                                                                    }
+                                                                </span>
+                                                            )}
+                                                    </div>
+                                                )}
                                                 <div className="relative">
                                                     <Input
                                                         placeholder={

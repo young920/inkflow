@@ -3,6 +3,7 @@
 import { useChat } from "@ai-sdk/react"
 import { DefaultChatTransport } from "ai"
 import {
+    History,
     MessageSquarePlus,
     PanelRightClose,
     PanelRightOpen,
@@ -20,6 +21,7 @@ import {
 import { flushSync } from "react-dom"
 import { Toaster, toast } from "sonner"
 import { ButtonWithTooltip } from "@/components/button-with-tooltip"
+import { HistoryDialog } from "@/components/chat/history-dialog"
 import { ChatInput } from "@/components/chat-input"
 import Image from "@/components/image-with-basepath"
 import { ModelConfigDialog } from "@/components/model-config-dialog"
@@ -189,6 +191,7 @@ export default function ChatPanel({
 
     const [showSettingsDialog, setShowSettingsDialog] = useState(false)
     const [showModelConfigDialog, setShowModelConfigDialog] = useState(false)
+    const [showHistoryDialog, setShowHistoryDialog] = useState(false)
 
     // Model configuration hook
     const modelConfig = useModelConfig()
@@ -1420,6 +1423,21 @@ export default function ChatPanel({
                         </ButtonWithTooltip>
 
                         <ButtonWithTooltip
+                            tooltipContent={
+                                dict.sessionHistory?.recentChats || "History"
+                            }
+                            variant="ghost"
+                            size="icon"
+                            onClick={() => setShowHistoryDialog(true)}
+                            className="hover:bg-accent"
+                            data-testid="history-button"
+                        >
+                            <History
+                                className={`${isMobile ? "h-4 w-4" : "h-5 w-5"} text-muted-foreground`}
+                            />
+                        </ButtonWithTooltip>
+
+                        <ButtonWithTooltip
                             tooltipContent={dict.nav.settings}
                             variant="ghost"
                             size="icon"
@@ -1461,10 +1479,6 @@ export default function ChatPanel({
                     status={status}
                     onEditMessage={handleEditMessage}
                     isRestored={isRestored}
-                    sessions={sessionManager.sessions}
-                    onSelectSession={handleSelectSession}
-                    onDeleteSession={handleDeleteSession}
-                    onSessionsImported={sessionManager.refreshSessions}
                     loadedMessageIdsRef={loadedMessageIdsRef}
                     validationStates={validationStates}
                     onImproveWithSuggestions={handleImproveWithSuggestions}
@@ -1529,6 +1543,16 @@ export default function ChatPanel({
                 open={showModelConfigDialog}
                 onOpenChange={setShowModelConfigDialog}
                 modelConfig={modelConfig}
+            />
+
+            <HistoryDialog
+                open={showHistoryDialog}
+                onOpenChange={setShowHistoryDialog}
+                sessions={sessionManager.sessions}
+                onSelectSession={handleSelectSession}
+                onDeleteSession={handleDeleteSession}
+                onSessionsImported={sessionManager.refreshSessions}
+                dict={dict}
             />
         </div>
     )

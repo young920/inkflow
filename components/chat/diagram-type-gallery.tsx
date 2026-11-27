@@ -2,6 +2,8 @@
 
 import { ChevronDown, ChevronUp } from "lucide-react"
 import { useState } from "react"
+import { createPortal } from "react-dom"
+import { getAssetUrl } from "@/lib/base-path"
 
 interface DiagramTypeGroup {
     category: string
@@ -224,18 +226,38 @@ const TYPE_GROUPS: DiagramTypeGroup[] = [
     },
 ]
 
+const PREVIEW_WIDTH = 360
+const PREVIEW_EST_HEIGHT = 300
+const PREVIEW_GAP = 8
+const VIEWPORT_MARGIN = 8
+
+interface PreviewState {
+    id: string
+    label: string
+    top: number
+    left: number
+}
+
 function TypeChip({
+    id,
     label,
     prompt,
     onPick,
+    onHoverStart,
+    onHoverEnd,
 }: {
+    id: string
     label: string
     prompt: string
     onPick: (prompt: string) => void
+    onHoverStart: (id: string, label: string, el: HTMLElement) => void
+    onHoverEnd: () => void
 }) {
     return (
         <button
             onClick={() => onPick(prompt)}
+            onMouseEnter={(e) => onHoverStart(id, label, e.currentTarget)}
+            onMouseLeave={onHoverEnd}
             className="px-2.5 py-1.5 text-xs rounded-full border border-border/60 bg-card hover:bg-accent/50 hover:border-primary/30 hover:text-primary transition-all duration-150 text-muted-foreground whitespace-nowrap"
         >
             {label}
@@ -251,7 +273,31 @@ export default function DiagramTypeGallery({
     minimal?: boolean
 }) {
     const [expanded, setExpanded] = useState(!minimal)
+    const [preview, setPreview] = useState<PreviewState | null>(null)
     const groups = expanded ? TYPE_GROUPS : TYPE_GROUPS.slice(0, 2)
+
+    const handleHoverStart = (id: string, label: string, el: HTMLElement) => {
+        const rect = el.getBoundingClientRect()
+        // Prefer placing the preview to the right of the chip; fall back to
+        // the left when there isn't enough room.
+        let left = rect.right + PREVIEW_GAP
+        if (left + PREVIEW_WIDTH > window.innerWidth - VIEWPORT_MARGIN) {
+            left = Math.max(
+                VIEWPORT_MARGIN,
+                rect.left - PREVIEW_WIDTH - PREVIEW_GAP,
+            )
+        }
+        let top = rect.top
+        if (top + PREVIEW_EST_HEIGHT > window.innerHeight - VIEWPORT_MARGIN) {
+            top = Math.max(
+                VIEWPORT_MARGIN,
+                window.innerHeight - PREVIEW_EST_HEIGHT - VIEWPORT_MARGIN,
+            )
+        }
+        setPreview({ id, label, top, left })
+    }
+
+    const handleHoverEnd = () => setPreview(null)
 
     return (
         <div className="space-y-2">
@@ -284,18 +330,46 @@ export default function DiagramTypeGallery({
                             {group.types.map((t) => (
                                 <TypeChip
                                     key={t.id}
+                                    id={t.id}
                                     label={t.label}
                                     prompt={t.prompt}
                                     onPick={(p) => {
                                         setInput(p)
                                         setExpanded(false)
+                                        setPreview(null)
                                     }}
+                                    onHoverStart={handleHoverStart}
+                                    onHoverEnd={handleHoverEnd}
                                 />
                             ))}
                         </div>
                     </div>
                 ))}
             </div>
+            {preview &&
+                typeof document !== "undefined" &&
+                createPortal(
+                    <div
+                        className="fixed z-[100] pointer-events-none rounded-xl border border-border bg-card shadow-xl overflow-hidden"
+                        style={{
+                            top: preview.top,
+                            left: preview.left,
+                            width: PREVIEW_WIDTH,
+                        }}
+                    >
+                        <img
+                            src={getAssetUrl(
+                                `/examples/types/${preview.id}.png`,
+                            )}
+                            alt={preview.label}
+                            className="w-full h-auto block bg-white"
+                        />
+                        <div className="px-3 py-1.5 text-[11px] text-muted-foreground border-t border-border/60 bg-card">
+                            {preview.label}
+                        </div>
+                    </div>,
+                    document.body,
+                )}
         </div>
     )
 }

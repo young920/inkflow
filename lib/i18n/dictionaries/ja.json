@@ -352,6 +352,10 @@
         "showUnvalidatedModels": "未検証のモデルを表示",
         "allModelsShown": "すべてのモデルを表示（未検証を含む）",
         "unvalidatedModelWarning": "このモデルは検証されていません",
-        "serverDefaultModel": "サーバーデフォルトモデル"
+        "serverDefaultModel": "サーバーデフォルトモデル",
+        "fetchAllModels": "全モデルを取得",
+        "fetchModelsAdded": "{count} 件のモデルを追加しました",
+        "fetchModelsNoneNew": "新しいモデルはありません",
+        "fetchModelsFailed": "取得に失敗しました"
     }
 }

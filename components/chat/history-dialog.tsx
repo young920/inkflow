@@ -1,8 +1,6 @@
 "use client"
 
 import {
-    ChevronDown,
-    ChevronUp,
     Download,
     MessageSquare,
     Search,
@@ -11,7 +9,6 @@ import {
     X,
 } from "lucide-react"
 import { useRef, useState } from "react"
-import ExamplePanel from "@/components/chat-example-panel"
 import Image from "@/components/image-with-basepath"
 import {
     AlertDialog,
@@ -23,6 +20,12 @@ import {
     AlertDialogHeader,
     AlertDialogTitle,
 } from "@/components/ui/alert-dialog"
+import {
+    Dialog,
+    DialogContent,
+    DialogHeader,
+    DialogTitle,
+} from "@/components/ui/dialog"
 import { exportAllSessions, importSessionBackup } from "@/lib/session-storage"
 
 interface SessionMetadata {
@@ -32,24 +35,22 @@ interface SessionMetadata {
     thumbnailDataUrl?: string
 }
 
-interface ChatLobbyProps {
+interface HistoryDialogProps {
+    open: boolean
+    onOpenChange: (open: boolean) => void
     sessions: SessionMetadata[]
     onSelectSession: (id: string) => void
     onDeleteSession?: (id: string) => void
     onSessionsImported?: () => void
-    setInput: (input: string) => void
-    setFiles: (files: File[]) => void
     dict: {
         sessionHistory?: {
             recentChats?: string
+            empty?: string
             searchPlaceholder?: string
             noResults?: string
             justNow?: string
             deleteTitle?: string
             deleteDescription?: string
-        }
-        examples?: {
-            quickExamples?: string
         }
         common: {
             delete: string
@@ -79,17 +80,15 @@ function formatSessionDate(
     })
 }
 
-export function ChatLobby({
+export function HistoryDialog({
+    open,
+    onOpenChange,
     sessions,
     onSelectSession,
     onDeleteSession,
     onSessionsImported,
-    setInput,
-    setFiles,
     dict,
-}: ChatLobbyProps) {
-    // Track whether examples section is expanded (collapsed by default when there's history)
-    const [examplesExpanded, setExamplesExpanded] = useState(false)
+}: HistoryDialogProps) {
     // Delete confirmation dialog state
     const [deleteDialogOpen, setDeleteDialogOpen] = useState(false)
     const [sessionToDelete, setSessionToDelete] = useState<string | null>(null)
@@ -133,90 +132,92 @@ export function ChatLobby({
         }
     }
 
-    const hasHistory = sessions.length > 0
+    const filteredSessions = sessions.filter((session) =>
+        session.title.toLowerCase().includes(searchQuery.toLowerCase()),
+    )
 
-    if (!hasHistory) {
-        // Show full examples when no history
-        return <ExamplePanel setInput={setInput} setFiles={setFiles} />
-    }
-
-    // Show history + collapsible examples when there are sessions
     return (
-        <div className="py-6 px-2 animate-fade-in">
-            {/* Recent Chats Section */}
-            <div className="mb-6">
-                <div className="flex items-center justify-between px-1 mb-3">
-                    <p className="text-xs font-medium text-muted-foreground uppercase tracking-wider">
-                        {dict.sessionHistory?.recentChats || "Recent Chats"}
-                    </p>
-                    <div className="flex items-center gap-1">
-                        <button
-                            type="button"
-                            onClick={handleExportSessions}
-                            className="p-1.5 rounded-md hover:bg-muted transition-colors"
-                            title="导出全部历史 / Export history"
-                        >
-                            <Download className="w-4 h-4 text-muted-foreground" />
-                        </button>
-                        <button
-                            type="button"
-                            onClick={() => importInputRef.current?.click()}
-                            className="p-1.5 rounded-md hover:bg-muted transition-colors"
-                            title="导入备份 / Import backup"
-                        >
-                            <Upload className="w-4 h-4 text-muted-foreground" />
-                        </button>
+        <>
+            <Dialog open={open} onOpenChange={onOpenChange}>
+                <DialogContent className="max-w-md">
+                    <DialogHeader>
+                        <div className="flex items-center justify-between pr-6">
+                            <DialogTitle>
+                                {dict.sessionHistory?.recentChats ||
+                                    "Recent Chats"}
+                            </DialogTitle>
+                            <div className="flex items-center gap-1">
+                                <button
+                                    type="button"
+                                    onClick={handleExportSessions}
+                                    className="p-1.5 rounded-md hover:bg-muted transition-colors"
+                                    title="导出全部历史 / Export history"
+                                >
+                                    <Download className="w-4 h-4 text-muted-foreground" />
+                                </button>
+                                <button
+                                    type="button"
+                                    onClick={() =>
+                                        importInputRef.current?.click()
+                                    }
+                                    className="p-1.5 rounded-md hover:bg-muted transition-colors"
+                                    title="导入备份 / Import backup"
+                                >
+                                    <Upload className="w-4 h-4 text-muted-foreground" />
+                                </button>
+                                <input
+                                    ref={importInputRef}
+                                    type="file"
+                                    accept="application/json,.json"
+                                    onChange={handleImportFile}
+                                    className="hidden"
+                                />
+                            </div>
+                        </div>
+                    </DialogHeader>
+
+                    {/* Search Bar */}
+                    <div className="relative">
+                        <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
                         <input
-                            ref={importInputRef}
-                            type="file"
-                            accept="application/json,.json"
-                            onChange={handleImportFile}
-                            className="hidden"
+                            type="text"
+                            placeholder={
+                                dict.sessionHistory?.searchPlaceholder ||
+                                "Search chats..."
+                            }
+                            value={searchQuery}
+                            onChange={(e) => setSearchQuery(e.target.value)}
+                            className="w-full pl-9 pr-3 py-2 text-sm rounded-lg border border-border/60 bg-background focus:outline-none focus:ring-2 focus:ring-primary/30 focus:border-primary/50 transition-all"
                         />
+                        {searchQuery && (
+                            <button
+                                type="button"
+                                onClick={() => setSearchQuery("")}
+                                className="absolute right-2 top-1/2 -translate-y-1/2 p-1 rounded hover:bg-muted transition-colors"
+                            >
+                                <X className="w-3 h-3 text-muted-foreground" />
+                            </button>
+                        )}
                     </div>
-                </div>
-                {/* Search Bar */}
-                <div className="relative mb-3">
-                    <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
-                    <input
-                        type="text"
-                        placeholder={
-                            dict.sessionHistory?.searchPlaceholder ||
-                            "Search chats..."
-                        }
-                        value={searchQuery}
-                        onChange={(e) => setSearchQuery(e.target.value)}
-                        className="w-full pl-9 pr-3 py-2 text-sm rounded-lg border border-border/60 bg-background focus:outline-none focus:ring-2 focus:ring-primary/30 focus:border-primary/50 transition-all"
-                    />
-                    {searchQuery && (
-                        <button
-                            type="button"
-                            onClick={() => setSearchQuery("")}
-                            className="absolute right-2 top-1/2 -translate-y-1/2 p-1 rounded hover:bg-muted transition-colors"
-                        >
-                            <X className="w-3 h-3 text-muted-foreground" />
-                        </button>
-                    )}
-                </div>
-                <div className="space-y-2">
-                    {sessions
-                        .filter((session) =>
-                            session.title
-                                .toLowerCase()
-                                .includes(searchQuery.toLowerCase()),
-                        )
-                        .map((session) => (
+
+                    {/* Session List */}
+                    <div className="space-y-2 max-h-[50vh] overflow-y-auto pr-1">
+                        {filteredSessions.map((session) => (
                             // biome-ignore lint/a11y/useSemanticElements: Cannot use button - has nested delete button which causes hydration error
                             <div
                                 key={session.id}
                                 role="button"
                                 tabIndex={0}
                                 className="group w-full flex items-center gap-3 p-3 rounded-xl border border-border/60 bg-card hover:bg-accent/50 hover:border-primary/30 transition-all duration-200 cursor-pointer text-left"
-                                onClick={() => onSelectSession(session.id)}
+                                onClick={() => {
+                                    onSelectSession(session.id)
+                                    onOpenChange(false)
+                                }}
                                 onKeyDown={(e) => {
                                     if (e.key === "Enter" || e.key === " ") {
                                         e.preventDefault()
                                         onSelectSession(session.id)
+                                        onOpenChange(false)
                                     }
                                 }}
                             >
@@ -262,46 +263,18 @@ export function ChatLobby({
                                 )}
                             </div>
                         ))}
-                    {sessions.filter((s) =>
-                        s.title
-                            .toLowerCase()
-                            .includes(searchQuery.toLowerCase()),
-                    ).length === 0 &&
-                        searchQuery && (
-                            <p className="text-sm text-muted-foreground text-center py-4">
-                                {dict.sessionHistory?.noResults ||
-                                    "No chats found"}
+                        {filteredSessions.length === 0 && (
+                            <p className="text-sm text-muted-foreground text-center py-8">
+                                {searchQuery
+                                    ? dict.sessionHistory?.noResults ||
+                                      "No chats found"
+                                    : dict.sessionHistory?.empty ||
+                                      "No chats yet"}
                             </p>
                         )}
-                </div>
-            </div>
-
-            {/* Collapsible Examples Section */}
-            <div className="border-t border-border/50 pt-4">
-                <button
-                    type="button"
-                    onClick={() => setExamplesExpanded(!examplesExpanded)}
-                    className="w-full flex items-center justify-between px-1 py-2 text-xs font-medium text-muted-foreground uppercase tracking-wider hover:text-foreground transition-colors"
-                >
-                    <span>
-                        {dict.examples?.quickExamples || "Quick Examples"}
-                    </span>
-                    {examplesExpanded ? (
-                        <ChevronUp className="w-4 h-4" />
-                    ) : (
-                        <ChevronDown className="w-4 h-4" />
-                    )}
-                </button>
-                {examplesExpanded && (
-                    <div className="mt-2">
-                        <ExamplePanel
-                            setInput={setInput}
-                            setFiles={setFiles}
-                            minimal
-                        />
                     </div>
-                )}
-            </div>
+                </DialogContent>
+            </Dialog>
 
             {/* Delete Confirmation Dialog */}
             <AlertDialog
@@ -338,6 +311,6 @@ export function ChatLobby({
                     </AlertDialogFooter>
                 </AlertDialogContent>
             </AlertDialog>
-        </div>
+        </>
     )
 }

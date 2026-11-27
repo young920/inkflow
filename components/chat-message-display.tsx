@@ -25,11 +25,11 @@ import {
     ReasoningContent,
     ReasoningTrigger,
 } from "@/components/ai-elements/reasoning"
-import { ChatLobby } from "@/components/chat/ChatLobby"
 import { ToolCallCard } from "@/components/chat/ToolCallCard"
 import type { DiagramOperation, ToolPartLike } from "@/components/chat/types"
 import type { ValidationState } from "@/components/chat/ValidationCard"
 import { ValidationCard } from "@/components/chat/ValidationCard"
+import ExamplePanel from "@/components/chat-example-panel"
 import Image from "@/components/image-with-basepath"
 import { ScrollArea } from "@/components/ui/scroll-area"
 import { useDictionary } from "@/hooks/use-dictionary"
@@ -135,13 +135,6 @@ const getUserOriginalText = (message: UIMessage): string => {
     return fullText.replace(filePattern, "").trim()
 }
 
-interface SessionMetadata {
-    id: string
-    title: string
-    updatedAt: number
-    thumbnailDataUrl?: string
-}
-
 interface ChatMessageDisplayProps {
     messages: UIMessage[]
     setInput: (input: string) => void
@@ -153,10 +146,6 @@ interface ChatMessageDisplayProps {
     onEditMessage?: (messageIndex: number, newText: string) => void
     status?: "streaming" | "submitted" | "idle" | "error" | "ready"
     isRestored?: boolean
-    sessions?: SessionMetadata[]
-    onSelectSession?: (id: string) => void
-    onDeleteSession?: (id: string) => void
-    onSessionsImported?: () => void
     loadedMessageIdsRef?: MutableRefObject<Set<string>>
     validationStates?: Record<string, ValidationState>
     onImproveWithSuggestions?: (feedback: string) => void
@@ -173,10 +162,6 @@ export function ChatMessageDisplay({
     onEditMessage,
     status = "idle",
     isRestored = false,
-    sessions = [],
-    onSelectSession,
-    onDeleteSession,
-    onSessionsImported,
     loadedMessageIdsRef,
     validationStates = {},
     onImproveWithSuggestions,
@@ -646,15 +631,7 @@ export function ChatMessageDisplay({
         <ScrollArea className="h-full w-full scrollbar-thin">
             <div ref={scrollTopRef} />
             {messages.length === 0 && isRestored ? (
-                <ChatLobby
-                    sessions={sessions}
-                    onSelectSession={onSelectSession || (() => {})}
-                    onDeleteSession={onDeleteSession}
-                    onSessionsImported={onSessionsImported}
-                    setInput={setInput}
-                    setFiles={setFiles}
-                    dict={dict}
-                />
+                <ExamplePanel setInput={setInput} setFiles={setFiles} />
             ) : messages.length === 0 ? null : (
                 <div className="py-4 px-4 space-y-4">
                     {messages.map((message, messageIndex) => {

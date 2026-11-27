@@ -352,6 +352,10 @@
         "showUnvalidatedModels": "显示未验证的模型",
         "allModelsShown": "显示所有模型（包括未验证的）",
         "unvalidatedModelWarning": "此模型尚未验证",
-        "serverDefaultModel": "服务器默认模型"
+        "serverDefaultModel": "服务器默认模型",
+        "fetchAllModels": "拉取全量模型",
+        "fetchModelsAdded": "已添加 {count} 个模型",
+        "fetchModelsNoneNew": "没有新模型",
+        "fetchModelsFailed": "拉取失败"
     }
 }

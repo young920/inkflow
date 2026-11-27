@@ -362,5 +362,11 @@
         "fetchModelsAdded": "{count} 件のモデルを追加しました",
         "fetchModelsNoneNew": "新しいモデルはありません",
         "fetchModelsFailed": "取得に失敗しました"
+    },
+    "externalImport": {
+        "title": "インポートされた図",
+        "message": "{source} から図をインポートしました。キャンバスで表示・編集できます。",
+        "toast": "図を履歴にインポートしました",
+        "invalid": "インポートが拒否されました:{reason}"
     }
 }

@@ -74,6 +74,14 @@ declare global {
             >
             /** Set user's preferred locale */
             setUserLocale: (locale: string) => Promise<SetUserLocaleResult>
+            /** Subscribe to external diagram imports; returns an unsubscribe fn */
+            onExternalDiagramImport?: (
+                callback: (payload: {
+                    xml: string
+                    title?: string
+                    source?: string
+                }) => void,
+            ) => () => void
         }
 
         /** Settings window Electron API */

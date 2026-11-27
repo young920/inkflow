@@ -362,5 +362,11 @@
         "fetchModelsAdded": "Added {count} models",
         "fetchModelsNoneNew": "No new models",
         "fetchModelsFailed": "Fetch failed"
+    },
+    "externalImport": {
+        "title": "Imported diagram",
+        "message": "Diagram imported from {source}. Open the canvas to view and edit it.",
+        "toast": "Diagram imported into your history",
+        "invalid": "Import rejected: {reason}"
     }
 }

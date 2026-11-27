@@ -37,9 +37,13 @@ import { useValidateDiagram } from "@/hooks/use-validate-diagram"
 import { getApiEndpoint } from "@/lib/base-path"
 import { findCachedResponse } from "@/lib/cached-responses"
 import { isExcalidrawJson } from "@/lib/excalidraw-converter"
+import {
+    buildImportedSession,
+    validateImportPayload,
+} from "@/lib/external-import"
 import { formatMessage } from "@/lib/i18n/utils"
 import { isPdfFile, isTextFile } from "@/lib/pdf-utils"
-import { sanitizeMessages } from "@/lib/session-storage"
+import { sanitizeMessages, saveSession } from "@/lib/session-storage"
 import { STORAGE_KEYS } from "@/lib/storage"
 import type { UrlData } from "@/lib/url-utils"
 import { type FileData, useFileProcessor } from "@/lib/use-file-processor"
@@ -1042,6 +1046,40 @@ export default function ChatPanel({
         },
         [sessionManager, syncUIWithSession, router, pathname],
     )
+
+    // External diagram import (desktop only): the main process forwards
+    // diagrams pushed to the local import endpoint (MCP server, scripts).
+    // Each push becomes a regular history session and is opened immediately.
+    useEffect(() => {
+        const subscribe = window.electronAPI?.onExternalDiagramImport
+        if (!subscribe) return
+        return subscribe((payload) => {
+            void (async () => {
+                const result = validateImportPayload(payload)
+                if (!result.ok) {
+                    toast.error(
+                        formatMessage(dict.externalImport.invalid, {
+                            reason: result.error,
+                        }),
+                    )
+                    return
+                }
+                const session = buildImportedSession(result.payload, {
+                    fallbackTitle: dict.externalImport.title,
+                    messageText: formatMessage(dict.externalImport.message, {
+                        source: result.payload.source || "MCP",
+                    }),
+                })
+                const saved = await saveSession(session)
+                if (!saved) {
+                    toast.error(dict.errors.sessionCorrupted)
+                    return
+                }
+                await handleSelectSession(session.id)
+                toast.success(dict.externalImport.toast)
+            })()
+        })
+    }, [dict, handleSelectSession])
 
     const handleNewChat = useCallback(async () => {
         // Save current session before creating new one

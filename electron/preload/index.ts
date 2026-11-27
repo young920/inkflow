@@ -31,4 +31,22 @@ contextBridge.exposeInMainWorld("electronAPI", {
     getUserLocale: () => ipcRenderer.invoke("get-user-locale"),
     setUserLocale: (locale: string) =>
         ipcRenderer.invoke("set-user-locale", locale),
+
+    // External diagram import (pushed by the local import endpoint)
+    onExternalDiagramImport: (
+        callback: (payload: {
+            xml: string
+            title?: string
+            source?: string
+        }) => void,
+    ) => {
+        const listener = (
+            _event: Electron.IpcRendererEvent,
+            payload: { xml: string; title?: string; source?: string },
+        ) => callback(payload)
+        ipcRenderer.on("external-diagram-import", listener)
+        return () => {
+            ipcRenderer.removeListener("external-diagram-import", listener)
+        }
+    },
 })

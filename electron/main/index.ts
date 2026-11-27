@@ -2,6 +2,10 @@ import { app, BrowserWindow, dialog, shell } from "electron"
 import { buildAppMenu } from "./app-menu"
 import { getCurrentPresetEnv } from "./config-manager"
 import { loadEnvFile } from "./env-loader"
+import {
+    startExternalImportServer,
+    stopExternalImportServer,
+} from "./external-import-server"
 import { registerIpcHandlers } from "./ipc-handlers"
 import { startNextServer, stopNextServer } from "./next-server"
 import { applyProxyToEnv } from "./proxy-manager"
@@ -58,6 +62,11 @@ if (!gotTheLock) {
 
             // Create main window
             createWindow(serverUrl)
+
+            // Loopback endpoint for external diagram imports (MCP, scripts)
+            startExternalImportServer().catch((error) => {
+                console.warn("[ExternalImport] Failed to start:", error)
+            })
         } catch (error) {
             console.error("Failed to start application:", error)
             dialog.showErrorBox(
@@ -78,12 +87,14 @@ if (!gotTheLock) {
 
     app.on("window-all-closed", () => {
         if (process.platform !== "darwin") {
+            stopExternalImportServer()
             stopNextServer()
             app.quit()
         }
     })
 
     app.on("before-quit", () => {
+        stopExternalImportServer()
         stopNextServer()
     })
 

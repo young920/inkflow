@@ -362,5 +362,11 @@
         "fetchModelsAdded": "已新增 {count} 個模型",
         "fetchModelsNoneNew": "沒有新模型",
         "fetchModelsFailed": "拉取失敗"
+    },
+    "externalImport": {
+        "title": "外部匯入的圖表",
+        "message": "已從 {source} 匯入圖表,開啟畫布即可檢視和編輯。",
+        "toast": "圖表已匯入歷史工作階段",
+        "invalid": "匯入被拒絕:{reason}"
     }
 }

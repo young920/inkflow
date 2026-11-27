@@ -714,6 +714,172 @@ server.registerTool(
     },
 )
 
+/**
+ * Resolve the Inkflow desktop app's external-import port.
+ * Priority: INKFLOW_APP_PORT env → port file written by the app.
+ */
+async function resolveInkflowPort(): Promise<number | null> {
+    const envPort = parseInt(process.env.INKFLOW_APP_PORT || "", 10)
+    if (Number.isFinite(envPort) && envPort > 0) {
+        return envPort
+    }
+
+    const fs = await import("node:fs/promises")
+    const nodePath = await import("node:path")
+    const os = await import("node:os")
+
+    // Electron userData dir defaults per platform (app name: next-ai-draw-io)
+    const appName = "next-ai-draw-io"
+    const candidates: string[] = []
+    if (process.env.INKFLOW_USER_DATA_DIR) {
+        candidates.push(process.env.INKFLOW_USER_DATA_DIR)
+    }
+    if (process.platform === "win32") {
+        const appData =
+            process.env.APPDATA ||
+            nodePath.join(os.homedir(), "AppData", "Roaming")
+        candidates.push(nodePath.join(appData, appName))
+    } else if (process.platform === "darwin") {
+        candidates.push(
+            nodePath.join(
+                os.homedir(),
+                "Library",
+                "Application Support",
+                appName,
+            ),
+        )
+    } else {
+        candidates.push(nodePath.join(os.homedir(), ".config", appName))
+    }
+
+    for (const dir of candidates) {
+        try {
+            const raw = await fs.readFile(
+                nodePath.join(dir, "external-import-port.json"),
+                "utf-8",
+            )
+            const parsed = JSON.parse(raw)
+            if (typeof parsed?.port === "number" && parsed.port > 0) {
+                return parsed.port
+            }
+        } catch {
+            // try next candidate
+        }
+    }
+    return null
+}
+
+server.registerTool(
+    "send_to_inkflow",
+    {
+        description:
+            "Send the current diagram to the Inkflow desktop app, where it is saved " +
+            "as a new history session the user can open and edit. " +
+            "The Inkflow app must be running.",
+        inputSchema: {
+            title: z
+                .string()
+                .optional()
+                .describe("Title for the imported session in Inkflow"),
+        },
+    },
+    async ({ title }) => {
+        try {
+            if (!currentSession) {
+                return {
+                    content: [
+                        {
+                            type: "text",
+                            text: "Error: No active session. Please call start_session first.",
+                        },
+                    ],
+                    isError: true,
+                }
+            }
+
+            // Fetch latest state from the browser preview
+            const browserState = getState(currentSession.id)
+            if (browserState?.xml) {
+                currentSession.xml = browserState.xml
+            }
+
+            if (!currentSession.xml) {
+                return {
+                    content: [
+                        {
+                            type: "text",
+                            text: "Error: No diagram to send. Please create a diagram first.",
+                        },
+                    ],
+                    isError: true,
+                }
+            }
+
+            const port = await resolveInkflowPort()
+            if (port === null) {
+                return {
+                    content: [
+                        {
+                            type: "text",
+                            text:
+                                "Error: Could not find the Inkflow app port. " +
+                                "Make sure the Inkflow desktop app is running, " +
+                                "or set the INKFLOW_APP_PORT environment variable.",
+                        },
+                    ],
+                    isError: true,
+                }
+            }
+
+            const response = await fetch(`http://127.0.0.1:${port}/import`, {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                    xml: currentSession.xml,
+                    title: title || undefined,
+                    source: "mcp",
+                }),
+            })
+
+            if (!response.ok) {
+                const body = await response.text()
+                return {
+                    content: [
+                        {
+                            type: "text",
+                            text: `Error: Inkflow rejected the import (HTTP ${response.status}): ${body}`,
+                        },
+                    ],
+                    isError: true,
+                }
+            }
+
+            log.info(`Diagram sent to Inkflow on port ${port}`)
+            return {
+                content: [
+                    {
+                        type: "text",
+                        text: "Diagram sent to Inkflow! It has been saved to the app's history — open Inkflow to view and edit it.",
+                    },
+                ],
+            }
+        } catch (error) {
+            const message =
+                error instanceof Error ? error.message : String(error)
+            log.error("send_to_inkflow failed:", message)
+            return {
+                content: [
+                    {
+                        type: "text",
+                        text: `Error: ${message}. Make sure the Inkflow desktop app is running.`,
+                    },
+                ],
+                isError: true,
+            }
+        }
+    },
+)
+
 // Graceful shutdown handler
 let isShuttingDown = false
 function gracefulShutdown(reason: string) {

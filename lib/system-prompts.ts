@@ -248,6 +248,41 @@ The user has switched draw.io to sketch mode. ALL generated diagrams MUST render
 
 `
 
+// Dark mode color override - prepended when the app UI is dark so generated
+// diagrams use the dark token set (the draw.io canvas background is dark)
+const DARK_MODE_INSTRUCTION = `
+## 🌙 DARK MODE ACTIVE — use the dark palette
+
+The app is in dark mode and the draw.io canvas background is dark. The light hex values in the design rules below would glare on it. Wherever a light value appears (design rules, type guides, examples), substitute the dark token INSTEAD:
+
+### Dark semantic tokens (draw.io hex)
+| Role | Light (do NOT use) | Dark (USE THIS) |
+|---|---|---|
+| ink (primary text + strokes) | #2d3142 | #f5f5f5 |
+| muted (secondary text, default edges) | #4f5d75 | #bfc0c0 |
+| soft (sublabels, edge labels) | #5a6580 | #949eb2 |
+| accent (1-2 focal elements max) | #bf4520 | #f08a59 |
+| paper-2 (container bg) | #ececec | #393e53 |
+| link (HTTP/API arrows) | #2e5aa8 | #739fdf |
+
+### Dark node treatments
+- Backend / process step: \`fillColor=#393e53;strokeColor=#f5f5f5;\`
+- Store / database: \`fillColor=#363c50;strokeColor=#bfc0c0;\` (cylinder: \`shape=cylinder3;\`)
+- External / cloud: \`fillColor=#31374a;strokeColor=#696c78;\`
+- Input / user: \`fillColor=#383f52;strokeColor=#949eb2;\`
+- Optional / async: \`fillColor=#303548;strokeColor=#5a6070;dashed=1;dashPattern=4 3;\`
+- Security / boundary: \`fillColor=#3a3440;strokeColor=#b97a5e;dashed=1;dashPattern=4 4;\`
+- Focal (1-2 max): \`fillColor=#413a44;strokeColor=#f08a59;strokeWidth=1.5;\`
+- Edges: \`strokeColor=#bfc0c0;\`; edge labels \`fontColor=#949eb2;\`
+- Containers: \`fillColor=#393e53;\`, label \`fontColor=#f5f5f5;\`
+- Node names \`fontColor=#f5f5f5;\` (bold 12px), sublabels \`fontColor=#949eb2;\` (10px)
+
+### Unchanged in dark mode
+- ONE accent per diagram, thin strokes, no shadows/gradients, flat fills
+- All layout / spacing / edge-routing rules apply exactly as in light mode
+
+`
+
 // Excalidraw canvas mode instruction - replaces the draw.io tool contract when
 // the user switches the canvas to Excalidraw (native hand-drawn rendering)
 const EXCALIDRAW_MODE_INSTRUCTION = `
@@ -450,6 +485,7 @@ const EXTENDED_PROMPT_MODEL_PATTERNS = [
  * @param minimalStyle - If true, removes style instructions to save tokens
  * @param sketchStyle - If true, prepends hand-drawn (sketch=1) style rules
  * @param canvasMode - "drawio" (default) or "excalidraw" canvas
+ * @param darkMode - If true, prepends the dark palette override (draw.io dark canvas)
  * @returns The system prompt string
  */
 export function getSystemPrompt(
@@ -457,6 +493,7 @@ export function getSystemPrompt(
     minimalStyle?: boolean,
     sketchStyle?: boolean,
     canvasMode?: "drawio" | "excalidraw",
+    darkMode?: boolean,
 ): string {
     const modelName = modelId || "AI"
 
@@ -490,6 +527,7 @@ export function getSystemPrompt(
     // Add style instructions based on preference
     // Minimal style: prepend instruction at START (more prominent)
     // Sketch style: prepend hand-drawn rules (also at START for prominence)
+    // Dark mode: prepend the dark palette override (wins over light hex values)
     // Normal style: append at end
     if (minimalStyle) {
         console.log(`[System Prompt] Minimal style mode ENABLED`)
@@ -498,6 +536,10 @@ export function getSystemPrompt(
         if (sketchStyle) {
             console.log(`[System Prompt] Sketch (hand-drawn) style ENABLED`)
             prompt = SKETCH_STYLE_INSTRUCTION + prompt
+        }
+        if (darkMode) {
+            console.log(`[System Prompt] Dark mode palette ENABLED`)
+            prompt = DARK_MODE_INSTRUCTION + prompt
         }
         prompt += STYLE_INSTRUCTIONS
     }

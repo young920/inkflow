@@ -30,4 +30,50 @@ describe("getSystemPrompt", () => {
         expect(prompt).toContain("MINIMAL STYLE MODE")
         expect(prompt).not.toContain("SKETCH (HAND-DRAWN) STYLE MODE")
     })
+
+    it("dark mode prepends the dark palette override", () => {
+        const prompt = getSystemPrompt(
+            "test-model",
+            false,
+            false,
+            "drawio",
+            true,
+        )
+        expect(prompt).toContain("DARK MODE ACTIVE")
+        expect(prompt).toContain("#f08a59") // dark accent
+        expect(prompt).toContain("#739fdf") // dark link
+        // prepended before the body so it overrides the light rules below
+        const darkIdx = prompt.indexOf("DARK MODE ACTIVE")
+        const bodyIdx = prompt.indexOf("You are an AI agent")
+        expect(darkIdx).toBeLessThan(bodyIdx)
+    })
+
+    it("light mode has no dark palette rules", () => {
+        const prompt = getSystemPrompt("test-model")
+        expect(prompt).not.toContain("DARK MODE ACTIVE")
+    })
+
+    it("dark + sketch compose (dark palette with hand-drawn strokes)", () => {
+        const prompt = getSystemPrompt(
+            "test-model",
+            false,
+            true,
+            "drawio",
+            true,
+        )
+        expect(prompt).toContain("DARK MODE ACTIVE")
+        expect(prompt).toContain("SKETCH (HAND-DRAWN) STYLE MODE")
+    })
+
+    it("excalidraw mode skips the dark override (Excalidraw theme handles it)", () => {
+        const prompt = getSystemPrompt(
+            "test-model",
+            false,
+            false,
+            "excalidraw",
+            true,
+        )
+        expect(prompt).toContain("EXCALIDRAW CANVAS MODE")
+        expect(prompt).not.toContain("DARK MODE ACTIVE")
+    })
 })

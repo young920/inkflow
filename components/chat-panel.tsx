@@ -1217,6 +1217,10 @@ export default function ChatPanel({
                     ...(drawioUi === "sketch" && {
                         "x-sketch-style": "true",
                     }),
+                    // Dark UI mode switches generated diagrams to the dark palette
+                    ...(darkMode && {
+                        "x-dark-mode": "true",
+                    }),
                 },
             },
         )

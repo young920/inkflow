@@ -242,6 +242,8 @@ async function handleChatRequest(req: Request): Promise<Response> {
     const minimalStyle = req.headers.get("x-minimal-style") === "true"
     // Sketch UI mode (draw.io theme toggle) also switches generated XML to hand-drawn style
     const sketchStyle = req.headers.get("x-sketch-style") === "true"
+    // Dark UI mode switches generated diagrams to the dark palette
+    const darkMode = req.headers.get("x-dark-mode") === "true"
     // Canvas mode selects the diagram tool contract (draw.io XML vs Excalidraw elements)
     const canvasMode =
         req.headers.get("x-canvas-mode") === "excalidraw"
@@ -273,6 +275,7 @@ async function handleChatRequest(req: Request): Promise<Response> {
         minimalStyle,
         sketchStyle,
         canvasMode,
+        darkMode,
     )
     const finalSystemMessage = customSystemMessage
         ? `${systemMessage}\n\n## Custom Instructions\n${customSystemMessage}`

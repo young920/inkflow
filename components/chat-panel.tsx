@@ -1427,11 +1427,10 @@ export default function ChatPanel({
                     >
                         <div className="flex items-center gap-2">
                             <Image
-                                src={
-                                    darkMode
-                                        ? "/favicon-white.svg"
-                                        : "/favicon.ico"
-                                }
+                                // The logo has a baked white tile background,
+                                // so it reads on both light and dark themes —
+                                // no separate dark-mode variant needed.
+                                src="/favicon-192x192.png"
                                 alt="Next AI Drawio"
                                 width={isMobile ? 24 : 28}
                                 height={isMobile ? 24 : 28}

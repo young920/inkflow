@@ -140,6 +140,22 @@ describe("display_diagram", () => {
         expect(h.last().errorText).toContain("unbalanced <root> tag")
     })
 
+    it("reports failure, not completion, when no draw.io canvas is mounted", async () => {
+        // If the canvasMode prop was stale at tool-call time (mode switched
+        // mid-request), the Excalidraw guard above won't fire — loadDiagram's
+        // "canvas is not available" error is what must stop the false
+        // "Complete" badge over an empty canvas.
+        const h = setup({
+            displayError:
+                "The draw.io canvas is not available. The app is showing the Excalidraw canvas (or the canvas is not mounted), so this diagram was NOT displayed. Use display_excalidraw with an elements spec to draw on the current canvas.",
+        })
+        await h.call("display_diagram", { xml: COMPLETE_CELLS })
+
+        expect(h.last().state).toBe("output-error")
+        expect(h.last().output).toBeUndefined()
+        expect(h.last().errorText).toContain("canvas is not available")
+    })
+
     it("refuses to run while the canvas is in Excalidraw mode", async () => {
         const h = setup({ canvasMode: "excalidraw" })
         await h.call("display_diagram", { xml: COMPLETE_CELLS })
@@ -204,6 +220,21 @@ describe("append_diagram", () => {
 
         expect(h.last().state).toBe("output-error")
         expect(h.last().errorText).toContain("Do NOT include wrapper tags")
+        expect(h.onDisplayChart).not.toHaveBeenCalled()
+    })
+
+    it("refuses to continue draw.io XML while the canvas is in Excalidraw mode", async () => {
+        const h = setup({ canvasMode: "excalidraw" })
+        h.partialXmlRef.current =
+            '<mxCell id="a" value="Start" vertex="1"><mxGeometry width="120'
+        await h.call(
+            "append_diagram",
+            { xml: ' height="40"/></mxCell>' },
+            "call-1",
+        )
+
+        expect(h.last().state).toBe("output-error")
+        expect(h.last().errorText).toContain("display_excalidraw")
         expect(h.onDisplayChart).not.toHaveBeenCalled()
     })
 })

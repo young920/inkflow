@@ -217,14 +217,23 @@ export function DiagramProvider({ children }: { children: React.ReactNode }) {
             xmlToLoad = applySketchStyle(xmlToLoad)
         }
 
-        // Keep chartXML in sync even when diagrams are injected (e.g., display_diagram tool)
+        // Keep chartXML in sync even when diagrams are injected (e.g., display_diagram tool).
+        // If the canvas is unmounted right now, the ready-restore effect will
+        // load it once the draw.io canvas mounts again (e.g. mode switch).
         setChartXML(xmlToLoad)
 
-        if (drawioRef.current) {
-            drawioRef.current.load({
-                xml: xmlToLoad,
-            })
+        // A diagram load only succeeds if there is a draw.io canvas to load
+        // it into. When the canvas is unmounted (Excalidraw mode is active,
+        // or the user switched modes mid-request) the old code still
+        // returned null, so the tool card reported "complete" while the
+        // visible canvas stayed empty. Fail loud instead.
+        if (!drawioRef.current) {
+            return "The draw.io canvas is not available. The app is showing the Excalidraw canvas (or the canvas is not mounted), so this diagram was NOT displayed. Use display_excalidraw with an elements spec to draw on the current canvas."
         }
+
+        drawioRef.current.load({
+            xml: xmlToLoad,
+        })
 
         return null
     }

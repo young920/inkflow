@@ -147,6 +147,16 @@ export function useDiagramToolHandlers({
             }
             await handleEditDiagram(toolCall, addToolOutput)
         } else if (toolCall.toolName === "append_diagram") {
+            if (canvasMode === "excalidraw") {
+                addToolOutput({
+                    tool: "append_diagram",
+                    toolCallId: toolCall.toolCallId,
+                    state: "output-error",
+                    errorText:
+                        "The canvas is in Excalidraw mode. Use the display_excalidraw tool with an elements spec instead of continuing draw.io XML.",
+                })
+                return
+            }
             handleAppendDiagram(toolCall, addToolOutput)
         } else if (toolCall.toolName === "display_excalidraw") {
             await handleDisplayExcalidraw(toolCall, addToolOutput)

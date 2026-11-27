@@ -32,6 +32,7 @@ import { useDiagramToolHandlers } from "@/hooks/use-diagram-tool-handlers"
 import { useDictionary } from "@/hooks/use-dictionary"
 import { getSelectedAIConfig, useModelConfig } from "@/hooks/use-model-config"
 import { useSessionManager } from "@/hooks/use-session-manager"
+import { useStreamWatchdog } from "@/hooks/use-stream-watchdog"
 import { useValidateDiagram } from "@/hooks/use-validate-diagram"
 import { getApiEndpoint } from "@/lib/base-path"
 import { findCachedResponse } from "@/lib/cached-responses"
@@ -149,6 +150,7 @@ export default function ChatPanel({
         captureValidationPng,
         diagramHistory,
         setDiagramHistory,
+        setGenerationPhase,
     } = useDiagram()
 
     const { loadExcalidrawScene, getSceneJson, clearScene } = useExcalidraw()
@@ -560,6 +562,39 @@ export default function ChatPanel({
             }
 
             return true
+        },
+    })
+
+    // Surface generation progress on the canvas: "thinking" while waiting
+    // for the first byte, back to "idle" when the request settles.
+    // chat-message-display upgrades it to "drawing" once diagram XML
+    // actually starts streaming.
+    useEffect(() => {
+        if (status === "submitted") {
+            setGenerationPhase("thinking")
+        } else if (status === "ready" || status === "error") {
+            setGenerationPhase("idle")
+        }
+    }, [status, setGenerationPhase])
+
+    // A hung stream (gateway reset half-open, no chunks, no error) would
+    // otherwise spin forever with zero feedback — stop it and tell the user.
+    useStreamWatchdog({
+        status,
+        activityKey: messages,
+        onTimeout: () => {
+            stop()
+            setGenerationPhase("idle")
+            const text = dict.errors.connectionLost
+            setMessages((currentMessages) => [
+                ...currentMessages,
+                {
+                    id: `error-${Date.now()}`,
+                    role: "system" as const,
+                    content: text,
+                    parts: [{ type: "text" as const, text }],
+                },
+            ])
         },
     })
 

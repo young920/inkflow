@@ -1,3 +1,5 @@
+import { createServer, type Server } from "node:http"
+import type { AddressInfo } from "node:net"
 import { CAT_DIAGRAM_XML } from "./fixtures/diagrams"
 import {
     expect,
@@ -96,6 +98,48 @@ test.describe("Canvas renders tool output", () => {
             )
             .toBe(true)
     })
+
+    test("diagram survives a draw.io → Excalidraw → draw.io mode round-trip", async ({
+        page,
+    }) => {
+        await sendMessage(page, "Draw a cat")
+        await waitForComplete(page)
+        await expect
+            .poll(
+                async () =>
+                    (await exportCanvasXml(page))?.includes("cat-head") ??
+                    false,
+                {
+                    timeout: 20000,
+                },
+            )
+            .toBe(true)
+
+        // Switch to Excalidraw: the Draw.io iframe unmounts.
+        await page.locator('button:has-text("Excalidraw")').click()
+        await page
+            .locator(".excalidraw")
+            .waitFor({ state: "visible", timeout: 30000 })
+
+        // Switch back: the iframe remounts and must reload the diagram —
+        // the bug was a blank canvas here because the remounted iframe's
+        // onLoad was swallowed by the one-shot ready guard.
+        await page.locator('button:has-text("Draw.io")').click()
+        await getIframe(page).waitFor({ state: "visible", timeout: 30000 })
+
+        await expect
+            .poll(
+                async () => {
+                    const xml = await exportCanvasXml(page)
+                    return xml?.includes("cat-head") ?? false
+                },
+                {
+                    timeout: 30000,
+                    message: "diagram was lost after switching canvas modes",
+                },
+            )
+            .toBe(true)
+    })
 })
 
 /** Faithful stream: tool input only, so the client executes the tool call. */
@@ -188,5 +232,146 @@ test.describe("Excalidraw canvas never gets a false completion", () => {
                 },
             )
             .toBeGreaterThan(0)
+    })
+})
+
+/**
+ * Progressive rendering: while the model is still streaming tool-input
+ * deltas, complete mxCells must already appear on the canvas — the user
+ * watches the diagram being drawn instead of staring at a dead page.
+ * Uses a real chunked HTTP server because route.fulfill() buffers the
+ * whole body and cannot exercise mid-stream timing.
+ */
+test.describe("Canvas draws in real time while the tool input streams", () => {
+    const CELL_A =
+        '<mxCell id="prog-cell-a" value="A" style="rounded=1" vertex="1" parent="1"><mxGeometry x="40" y="40" width="80" height="40" as="geometry"/></mxCell>'
+    const CELL_B =
+        '<mxCell id="prog-cell-b" value="B" style="ellipse" vertex="1" parent="1"><mxGeometry x="200" y="40" width="80" height="40" as="geometry"/></mxCell>'
+
+    let server: Server
+    let serverUrl: string
+
+    test.beforeAll(async () => {
+        server = createServer((req, res) => {
+            const cors = {
+                "Access-Control-Allow-Origin": "*",
+                "Access-Control-Allow-Methods": "POST, OPTIONS",
+                "Access-Control-Allow-Headers": "*",
+            }
+            if (req.method === "OPTIONS") {
+                res.writeHead(204, cors)
+                res.end()
+                return
+            }
+            res.writeHead(200, {
+                ...cors,
+                "Content-Type": "text/event-stream",
+                "Cache-Control": "no-cache",
+            })
+            const send = (event: Record<string, unknown>) =>
+                res.write(`data: ${JSON.stringify(event)}\n\n`)
+
+            // The full tool input JSON, split so cell A completes in the
+            // first delta and cell B arrives in the second.
+            const inputJson = JSON.stringify({ xml: CELL_A + CELL_B })
+            const chunk1 = JSON.stringify({ xml: CELL_A }).slice(0, -1) // '{"xml":"...A..."' minus '}'
+            const chunk2 = `${inputJson.slice(chunk1.length)}` // remainder incl. closing '" }'
+
+            send({ type: "start", messageId: "m1" })
+            send({
+                type: "tool-input-start",
+                toolCallId: "c1",
+                toolName: "display_diagram",
+            })
+            // First cell lands quickly, then the model "keeps writing"
+            setTimeout(() => {
+                send({
+                    type: "tool-input-delta",
+                    toolCallId: "c1",
+                    inputTextDelta: chunk1,
+                })
+            }, 300)
+            setTimeout(() => {
+                send({
+                    type: "tool-input-delta",
+                    toolCallId: "c1",
+                    inputTextDelta: chunk2,
+                })
+            }, 2500)
+            setTimeout(() => {
+                send({
+                    type: "tool-input-available",
+                    toolCallId: "c1",
+                    toolName: "display_diagram",
+                    input: { xml: CELL_A + CELL_B },
+                })
+                send({
+                    type: "tool-output-available",
+                    toolCallId: "c1",
+                    output: "Successfully displayed the diagram.",
+                })
+                send({ type: "finish" })
+                res.write("data: [DONE]\n\n")
+                res.end()
+            }, 4000)
+        })
+        await new Promise<void>((resolve) =>
+            server.listen(0, "127.0.0.1", resolve),
+        )
+        const { port } = server.address() as AddressInfo
+        serverUrl = `http://127.0.0.1:${port}/api/chat`
+    })
+
+    test.afterAll(async () => {
+        await new Promise((resolve) => server.close(resolve))
+    })
+
+    test("first cell renders mid-stream, overlay narrates the phases", async ({
+        page,
+    }) => {
+        await page.route("**/api/chat", async (route) => {
+            await route.continue({ url: serverUrl })
+        })
+        await page.goto("/", { waitUntil: "networkidle" })
+        await getIframe(page).waitFor({ state: "visible", timeout: 30000 })
+
+        await sendMessage(page, "Draw two boxes")
+
+        // Phase 1: waiting for the first byte — the canvas says so
+        await expect(page.locator("text=AI is thinking")).toBeVisible({
+            timeout: 3000,
+        })
+
+        // Phase 2: cell A is on the canvas while the stream is still open
+        // (no Complete badge yet — the tool input hasn't finished)
+        await expect
+            .poll(
+                async () => {
+                    const xml = await exportCanvasXml(page)
+                    return xml?.includes("prog-cell-a") ?? false
+                },
+                {
+                    timeout: 2500,
+                    message:
+                        "first complete cell never rendered mid-stream — canvas is not drawing in real time",
+                },
+            )
+            .toBe(true)
+        await expect(page.locator("text=Drawing on the canvas")).toBeVisible()
+        await expect(page.locator('text="Complete"')).toHaveCount(0)
+
+        // Phase 3: stream finishes — both cells present, overlay gone
+        await waitForComplete(page)
+        await expect
+            .poll(async () => {
+                const xml = await exportCanvasXml(page)
+                return (
+                    (xml?.includes("prog-cell-a") ?? false) &&
+                    (xml?.includes("prog-cell-b") ?? false)
+                )
+            })
+            .toBe(true)
+        await expect(page.locator("text=Drawing on the canvas")).toHaveCount(0)
+        await expect(page.locator("text=AI is thinking")).toHaveCount(0)
     })
 })

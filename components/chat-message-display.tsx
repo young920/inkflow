@@ -167,7 +167,11 @@ export function ChatMessageDisplay({
     onImproveWithSuggestions,
 }: ChatMessageDisplayProps) {
     const dict = useDictionary()
-    const { chartXML, loadDiagram: onDisplayChart } = useDiagram()
+    const {
+        chartXML,
+        loadDiagram: onDisplayChart,
+        setGenerationPhase,
+    } = useDiagram()
     const messagesEndRef = useRef<HTMLDivElement>(null)
     const scrollTopRef = useRef<HTMLDivElement>(null)
     const previousXML = useRef<string>("")
@@ -457,6 +461,9 @@ export function ChatMessageDisplay({
                                 state === "input-streaming" ||
                                 state === "input-available"
                             ) {
+                                // Diagram XML is flowing in — tell the canvas
+                                // overlay the AI is actively drawing
+                                setGenerationPhase("drawing")
                                 // Debounce streaming updates - queue the XML and process after delay
                                 pendingXmlRef.current = xml
 
@@ -546,6 +553,9 @@ export function ChatMessageDisplay({
                                 state === "input-streaming" ||
                                 state === "input-available"
                             ) {
+                                // Edit operations are flowing in — same live
+                                // feedback as display_diagram streaming
+                                setGenerationPhase("drawing")
                                 // Queue the operations for debounced processing
                                 pendingEditRef.current = {
                                     operations: completeOps,
@@ -625,7 +635,7 @@ export function ChatMessageDisplay({
         // The cleanup runs on every re-render (when messages changes),
         // which would cancel the timeout before it fires.
         // Let the timeouts complete naturally - they're harmless if component unmounts.
-    }, [messages, handleDisplayChart, chartXML])
+    }, [messages, handleDisplayChart, chartXML, setGenerationPhase])
 
     return (
         <ScrollArea className="h-full w-full scrollbar-thin">

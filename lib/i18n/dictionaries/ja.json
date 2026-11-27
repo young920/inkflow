@@ -166,6 +166,7 @@
         "andMore": "...およびさらに {count} 個",
         "invalidAccessCode": "無効または欠落したアクセスコード。設定で入力してください。",
         "networkError": "ネットワークエラー。接続を確認してください。",
+        "connectionLost": "接続が中断され、応答がタイムアウトしました。もう一度送信してください。",
         "resourceLimit": "サーバーが一時的に過負荷です（リソース制限超過）。しばらくしてから再試行するか、リクエストを簡略化してください。",
         "notConfigured": "AIモデルまたはAPIキーが未設定です。設定を確認してください。",
         "serverError": "サービスが一時的に利用できません。しばらくしてから再試行してください。",
@@ -182,6 +183,10 @@
         "failedToLoadExample": "例の画像の読み込みエラー",
         "failedToRecordFeedback": "フィードバックの記録に失敗しました。もう一度お試しください。",
         "storageUpdateFailed": "チャットはクリアされましたが、ブラウザストレージを更新できませんでした"
+    },
+    "canvas": {
+        "aiThinking": "AI が考えています…",
+        "drawingLive": "キャンバスにリアルタイムで描画中…"
     },
     "quota": {
         "dailyLimit": "1日の割当量に達しました",

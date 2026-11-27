@@ -166,6 +166,7 @@
         "andMore": "...and {count} more",
         "invalidAccessCode": "Invalid or missing access code. Please configure it in Settings.",
         "networkError": "Network error. Please check your connection.",
+        "connectionLost": "Connection lost — the response stalled. Please resend your request.",
         "resourceLimit": "Server temporarily overloaded (resource limits exceeded). Please retry shortly or simplify the request.",
         "notConfigured": "The AI model or API key is not configured. Please check the settings.",
         "serverError": "The service is temporarily unavailable. Please try again later.",
@@ -182,6 +183,10 @@
         "failedToLoadExample": "Error loading example image",
         "failedToRecordFeedback": "Failed to record your feedback. Please try again.",
         "storageUpdateFailed": "Chat cleared but browser storage could not be updated"
+    },
+    "canvas": {
+        "aiThinking": "AI is thinking…",
+        "drawingLive": "Drawing on the canvas in real time…"
     },
     "quota": {
         "dailyLimit": "Daily Quota Reached",

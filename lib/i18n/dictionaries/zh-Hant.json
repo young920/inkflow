@@ -166,6 +166,7 @@
         "andMore": "...還有 {count} 個",
         "invalidAccessCode": "無效或缺少存取碼。請在設定中配置。",
         "networkError": "網路錯誤。請檢查您的連線。",
+        "connectionLost": "連線中斷，回應逾時。請重新傳送您的請求。",
         "resourceLimit": "服務暫時過載（伺服器資源超限）。請稍後重試或簡化請求。",
         "notConfigured": "服務未設定 AI 模型或 API 金鑰，請在設定中檢查配置。",
         "serverError": "服務暫時不可用，請稍後重試。",
@@ -182,6 +183,10 @@
         "failedToLoadExample": "載入範例圖片時出錯",
         "failedToRecordFeedback": "記錄您的回饋失敗。請重試。",
         "storageUpdateFailed": "聊天已清除，但無法更新瀏覽器儲存空間"
+    },
+    "canvas": {
+        "aiThinking": "AI 正在思考…",
+        "drawingLive": "正在畫布上即時繪製…"
     },
     "quota": {
         "dailyLimit": "已達每日配額",

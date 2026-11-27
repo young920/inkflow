@@ -38,6 +38,14 @@ interface DiagramContextType {
     resetDrawioReady: () => void
     showSaveDialog: boolean
     setShowSaveDialog: (show: boolean) => void
+    /**
+     * What the AI is doing right now, surfaced on the canvas so the user
+     * sees feedback there instead of a dead page:
+     * - "thinking": request sent, no diagram data yet
+     * - "drawing": diagram XML is streaming in (progressive render active)
+     */
+    generationPhase: "idle" | "thinking" | "drawing"
+    setGenerationPhase: (phase: "idle" | "thinking" | "drawing") => void
 }
 
 const DiagramContext = createContext<DiagramContextType | undefined>(undefined)
@@ -50,6 +58,9 @@ export function DiagramProvider({ children }: { children: React.ReactNode }) {
     >([])
     const [isDrawioReady, setIsDrawioReady] = useState(false)
     const [showSaveDialog, setShowSaveDialog] = useState(false)
+    const [generationPhase, setGenerationPhase] = useState<
+        "idle" | "thinking" | "drawing"
+    >("idle")
     const hasCalledOnLoadRef = useRef(false)
     const drawioRef = useRef<DrawIoEmbedRef | null>(null)
     const resolverRef = useRef<((value: string) => void) | null>(null)
@@ -419,6 +430,8 @@ export function DiagramProvider({ children }: { children: React.ReactNode }) {
                 resetDrawioReady,
                 showSaveDialog,
                 setShowSaveDialog,
+                generationPhase,
+                setGenerationPhase,
             }}
         >
             {children}

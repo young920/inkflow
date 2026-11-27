@@ -1,4 +1,5 @@
 "use client"
+import { Loader2 } from "lucide-react"
 import dynamic from "next/dynamic"
 import { usePathname, useRouter } from "next/navigation"
 import { Suspense, useCallback, useEffect, useRef, useState } from "react"
@@ -11,6 +12,7 @@ import {
     ResizablePanelGroup,
 } from "@/components/ui/resizable"
 import { useDiagram } from "@/contexts/diagram-context"
+import { useDictionary } from "@/hooks/use-dictionary"
 import { i18n, type Locale } from "@/lib/i18n/config"
 
 // Excalidraw accesses window APIs at import time — client-only
@@ -29,8 +31,14 @@ const ExcalidrawCanvas = dynamic(
 )
 
 export default function Home() {
-    const { drawioRef, handleDiagramExport, onDrawioLoad, resetDrawioReady } =
-        useDiagram()
+    const {
+        drawioRef,
+        handleDiagramExport,
+        onDrawioLoad,
+        resetDrawioReady,
+        generationPhase,
+    } = useDiagram()
+    const dict = useDictionary()
     const router = useRouter()
     const pathname = usePathname()
     // Extract current language from pathname (e.g., "/zh/about" → "zh")
@@ -138,6 +146,14 @@ export default function Home() {
     }
 
     const handleCanvasModeChange = (mode: "drawio" | "excalidraw") => {
+        // Switching unmounts/remounts the Draw.io iframe. Its onLoad is a
+        // one-shot (hasCalledOnLoadRef), so without a reset the remounted
+        // iframe never flips ready again and the restore effect never
+        // reloads chartXML — the canvas comes back blank.
+        if (mode !== canvasMode) {
+            setIsDrawioReady(false)
+            resetDrawioReady()
+        }
         setCanvasMode(mode)
         localStorage.setItem("canvas-mode", mode)
     }
@@ -208,6 +224,15 @@ export default function Home() {
                         }`}
                     >
                         <div className="h-full rounded-xl overflow-hidden shadow-soft-lg border border-border/30 relative">
+                            {/* Live generation feedback on the canvas */}
+                            {generationPhase !== "idle" && (
+                                <div className="absolute top-2 left-2 z-50 flex items-center gap-2 rounded-md border border-border/50 bg-background/90 shadow-sm px-3 py-1.5 text-xs text-muted-foreground">
+                                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                                    {generationPhase === "thinking"
+                                        ? dict.canvas.aiThinking
+                                        : dict.canvas.drawingLive}
+                                </div>
+                            )}
                             {/* Canvas mode switcher */}
                             <div className="absolute top-2 right-2 z-50 flex rounded-md border border-border/50 bg-background/90 shadow-sm overflow-hidden text-xs">
                                 {(

@@ -182,7 +182,8 @@
         "failedToExport": "获取图表数据时出错",
         "failedToLoadExample": "加载示例图片时出错",
         "failedToRecordFeedback": "记录您的反馈失败。请重试。",
-        "storageUpdateFailed": "聊天已清除，但无法更新浏览器存储"
+        "storageUpdateFailed": "聊天已清除，但无法更新浏览器存储",
+        "connectionRetrying": "连接中断，正在自动重试…"
     },
     "canvas": {
         "aiThinking": "AI 正在思考…",
@@ -214,7 +215,16 @@
         "appendDiagram": "继续图表",
         "complete": "完成",
         "error": "错误",
-        "truncated": "已截断"
+        "truncated": "已截断",
+        "running": "处理中…",
+        "runningDisplay": "正在生成图表…",
+        "runningEdit": "正在编辑图表…",
+        "runningAppend": "正在追加图表…",
+        "runningGuide": "正在查阅图表设计指南…",
+        "runningLibrary": "正在加载图形库…",
+        "streamedChars": "已生成 {chars} 字符",
+        "streamedOps": "已规划 {ops} 项操作",
+        "continuingAfterTool": "正在整理结果，继续思考…"
     },
     "file": {
         "reading": "读取中...",

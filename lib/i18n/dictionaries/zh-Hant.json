@@ -182,7 +182,8 @@
         "failedToExport": "取得圖表資料時出錯",
         "failedToLoadExample": "載入範例圖片時出錯",
         "failedToRecordFeedback": "記錄您的回饋失敗。請重試。",
-        "storageUpdateFailed": "聊天已清除，但無法更新瀏覽器儲存空間"
+        "storageUpdateFailed": "聊天已清除，但無法更新瀏覽器儲存空間",
+        "connectionRetrying": "連線中斷，正在自動重試…"
     },
     "canvas": {
         "aiThinking": "AI 正在思考…",
@@ -214,7 +215,16 @@
         "appendDiagram": "繼續圖表",
         "complete": "完成",
         "error": "錯誤",
-        "truncated": "已截斷"
+        "truncated": "已截斷",
+        "running": "處理中…",
+        "runningDisplay": "正在生成圖表…",
+        "runningEdit": "正在編輯圖表…",
+        "runningAppend": "正在追加圖表…",
+        "runningGuide": "正在查閱圖表設計指南…",
+        "runningLibrary": "正在載入圖形庫…",
+        "streamedChars": "已生成 {chars} 字元",
+        "streamedOps": "已規劃 {ops} 項操作",
+        "continuingAfterTool": "正在整理結果，繼續思考…"
     },
     "file": {
         "reading": "讀取中...",

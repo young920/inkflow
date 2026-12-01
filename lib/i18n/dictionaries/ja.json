@@ -182,7 +182,8 @@
         "failedToExport": "チャートデータの取得エラー",
         "failedToLoadExample": "例の画像の読み込みエラー",
         "failedToRecordFeedback": "フィードバックの記録に失敗しました。もう一度お試しください。",
-        "storageUpdateFailed": "チャットはクリアされましたが、ブラウザストレージを更新できませんでした"
+        "storageUpdateFailed": "チャットはクリアされましたが、ブラウザストレージを更新できませんでした",
+        "connectionRetrying": "接続が中断されました。自動で再試行しています…"
     },
     "canvas": {
         "aiThinking": "AI が考えています…",
@@ -214,7 +215,16 @@
         "appendDiagram": "ダイアグラムに追加",
         "complete": "完了",
         "error": "エラー",
-        "truncated": "切り捨て"
+        "truncated": "切り捨て",
+        "running": "処理中…",
+        "runningDisplay": "図を生成しています…",
+        "runningEdit": "図を編集しています…",
+        "runningAppend": "図を追記しています…",
+        "runningGuide": "デザインガイドを参照中…",
+        "runningLibrary": "シェイプライブラリを読み込み中…",
+        "streamedChars": "{chars} 文字生成済み",
+        "streamedOps": "{ops} 操作を計画中",
+        "continuingAfterTool": "結果を整理しています…"
     },
     "file": {
         "reading": "読み込み中...",

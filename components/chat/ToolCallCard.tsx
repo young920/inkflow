@@ -3,6 +3,13 @@
 import { Check, ChevronDown, ChevronUp, Copy, Cpu } from "lucide-react"
 import type { Dispatch, SetStateAction } from "react"
 import { CodeBlock } from "@/components/code-block"
+import {
+    isXmlStreamTool,
+    toolDisplayNameKey,
+    toolInputSize,
+    toolNarrationKey,
+} from "@/lib/chat-stream-narration"
+import { formatMessage } from "@/lib/i18n/utils"
 import { isMxCellXmlComplete } from "@/lib/utils"
 import type { DiagramOperation, ToolPartLike } from "./types"
 
@@ -14,7 +21,20 @@ interface ToolCallCardProps {
     copiedToolCallId: string | null
     copyFailedToolCallId: string | null
     dict: {
-        tools: { complete: string }
+        tools: {
+            complete: string
+            running: string
+            runningDisplay: string
+            runningEdit: string
+            runningAppend: string
+            runningGuide: string
+            runningLibrary: string
+            generateDiagram: string
+            editDiagram: string
+            appendDiagram: string
+            streamedChars: string
+            streamedOps: string
+        }
         chat: { copied: string; failedToCopy: string; copyResponse: string }
     }
 }
@@ -80,19 +100,42 @@ export function ToolCallCard({
     }
 
     const getToolDisplayName = (name: string) => {
-        switch (name) {
-            case "display_diagram":
-                return "Generate Diagram"
-            case "display_excalidraw":
-                return "Generate Excalidraw Diagram"
-            case "edit_diagram":
-                return "Edit Diagram"
-            case "get_shape_library":
-                return "Get Shape Library"
-            default:
-                return name
+        const key = toolDisplayNameKey(name)
+        if (key && dict.tools[key as keyof typeof dict.tools]) {
+            return dict.tools[key as keyof typeof dict.tools]
         }
+        return name
     }
+
+    // What the tool is doing right now, in the user's language
+    const runningLabel = (() => {
+        const key = toolNarrationKey(toolName ?? "")
+        if (key && dict.tools[key as keyof typeof dict.tools]) {
+            return dict.tools[key as keyof typeof dict.tools]
+        }
+        return dict.tools.running
+    })()
+
+    // Live progress while XML/operations stream in
+    const liveProgress =
+        state === "input-streaming"
+            ? (() => {
+                  if (isXmlStreamTool(toolName ?? "")) {
+                      const chars = toolInputSize(input)
+                      return chars > 0
+                          ? formatMessage(dict.tools.streamedChars, {
+                                chars,
+                            })
+                          : null
+                  }
+                  if (toolName === "edit_diagram" && toolInputSize(input) > 0) {
+                      return formatMessage(dict.tools.streamedOps, {
+                          ops: toolInputSize(input),
+                      })
+                  }
+                  return null
+              })()
+            : null
 
     const handleCopy = () => {
         let textToCopy = ""
@@ -132,8 +175,22 @@ export function ToolCallCard({
                     </span>
                 </div>
                 <div className="flex items-center gap-2">
+                    {(state === "input-streaming" ||
+                        state === "input-available") && (
+                        <span className="text-xs font-medium text-primary">
+                            {runningLabel}
+                        </span>
+                    )}
+                    {liveProgress && (
+                        <span className="text-xs text-muted-foreground tabular-nums">
+                            {liveProgress}
+                        </span>
+                    )}
                     {state === "input-streaming" && (
                         <div className="h-4 w-4 border-2 border-primary border-t-transparent rounded-full animate-spin" />
+                    )}
+                    {state === "input-available" && (
+                        <div className="h-4 w-4 border-2 border-primary/50 border-t-transparent rounded-full animate-spin" />
                     )}
                     {state === "output-available" && (
                         <>

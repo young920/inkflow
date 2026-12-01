@@ -35,6 +35,12 @@ import { ScrollArea } from "@/components/ui/scroll-area"
 import { useDictionary } from "@/hooks/use-dictionary"
 import { getApiEndpoint } from "@/lib/base-path"
 import {
+    hasVisibleText,
+    lastToolPart,
+    resolveStreamPhase,
+    toolNarrationKey,
+} from "@/lib/chat-stream-narration"
+import {
     applyDiagramOperations,
     convertToLegalXml,
     extractCompleteMxCells,
@@ -967,6 +973,85 @@ export function ChatMessageDisplay({
                                                                             }
                                                                         />
                                                                     )}
+                                                            </div>
+                                                        )
+                                                    }
+
+                                                    // Suppress empty content
+                                                    // bubbles ("小白条"): while
+                                                    // the assistant is
+                                                    // streaming, show a phase
+                                                    // line describing what the
+                                                    // model is doing instead of
+                                                    // a blank bubble
+                                                    const hasFilePart =
+                                                        group.parts.some(
+                                                            (part) =>
+                                                                part.type ===
+                                                                "file",
+                                                        )
+                                                    if (
+                                                        !hasVisibleText(
+                                                            group.parts as {
+                                                                text?: unknown
+                                                            }[],
+                                                        ) &&
+                                                        !hasFilePart
+                                                    ) {
+                                                        const isStreamingTail =
+                                                            message.role ===
+                                                                "assistant" &&
+                                                            (status ===
+                                                                "streaming" ||
+                                                                status ===
+                                                                    "submitted")
+                                                        if (!isStreamingTail) {
+                                                            return null
+                                                        }
+                                                        const phase =
+                                                            resolveStreamPhase(
+                                                                message.parts as {
+                                                                    type?: string
+                                                                    state?: string
+                                                                }[],
+                                                            )
+                                                        const tool =
+                                                            lastToolPart(
+                                                                message.parts as {
+                                                                    type?: string
+                                                                }[],
+                                                            )
+                                                        const narrationKey =
+                                                            tool?.type
+                                                                ? toolNarrationKey(
+                                                                      tool.type.replace(
+                                                                          "tool-",
+                                                                          "",
+                                                                      ),
+                                                                  )
+                                                                : null
+                                                        const label =
+                                                            phase ===
+                                                            "awaiting-model"
+                                                                ? dict.tools
+                                                                      .continuingAfterTool
+                                                                : phase ===
+                                                                        "tool-streaming" &&
+                                                                    narrationKey
+                                                                  ? dict.tools[
+                                                                        narrationKey as keyof typeof dict.tools
+                                                                    ]
+                                                                  : dict.canvas
+                                                                        .aiThinking
+                                                        return (
+                                                            <div
+                                                                key={`${message.id}-phase-${group.startIndex}`}
+                                                                className={`flex items-center gap-2 text-xs text-muted-foreground ${groupIndex > 0 ? "mt-3" : ""}`}
+                                                            >
+                                                                <div className="h-3 w-3 border-2 border-primary border-t-transparent rounded-full animate-spin" />
+                                                                <span>
+                                                                    {label}
+                                                                </span>
                                                             </div>
                                                         )
                                                     }

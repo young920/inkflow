@@ -182,7 +182,8 @@
         "failedToExport": "Error fetching chart data",
         "failedToLoadExample": "Error loading example image",
         "failedToRecordFeedback": "Failed to record your feedback. Please try again.",
-        "storageUpdateFailed": "Chat cleared but browser storage could not be updated"
+        "storageUpdateFailed": "Chat cleared but browser storage could not be updated",
+        "connectionRetrying": "Connection stalled — retrying automatically…"
     },
     "canvas": {
         "aiThinking": "AI is thinking…",
@@ -214,7 +215,16 @@
         "appendDiagram": "Continue Diagram",
         "complete": "Complete",
         "error": "Error",
-        "truncated": "Truncated"
+        "truncated": "Truncated",
+        "running": "Working…",
+        "runningDisplay": "Drawing the diagram…",
+        "runningEdit": "Editing the diagram…",
+        "runningAppend": "Extending the diagram…",
+        "runningGuide": "Looking up the design guide…",
+        "runningLibrary": "Loading the shape library…",
+        "streamedChars": "{chars} chars generated",
+        "streamedOps": "{ops} operations planned",
+        "continuingAfterTool": "Organizing the result…"
     },
     "file": {
         "reading": "Reading...",

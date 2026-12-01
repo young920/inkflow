@@ -15,6 +15,7 @@ import {
     useCallback,
     useEffect,
     useLayoutEffect,
+    useMemo,
     useRef,
     useState,
 } from "react"
@@ -36,6 +37,7 @@ import { useStreamWatchdog } from "@/hooks/use-stream-watchdog"
 import { useValidateDiagram } from "@/hooks/use-validate-diagram"
 import { getApiEndpoint } from "@/lib/base-path"
 import { findCachedResponse } from "@/lib/cached-responses"
+import { streamingTimeoutForPhase } from "@/lib/chat-stream-narration"
 import { isExcalidrawJson } from "@/lib/excalidraw-converter"
 import {
     buildImportedSession,
@@ -396,6 +398,7 @@ export default function ChatPanel({
         error,
         setMessages,
         stop,
+        regenerate,
     } = useChat({
         transport: new DefaultChatTransport({
             api: getApiEndpoint("/api/chat"),
@@ -583,12 +586,31 @@ export default function ChatPanel({
 
     // A hung stream (gateway reset half-open, no chunks, no error) would
     // otherwise spin forever with zero feedback — stop it and tell the user.
+    // Silence limits are phase-aware: waiting on the model right after a
+    // tool result gets a much longer budget than plain token streaming.
+    const watchdogAutoRetryRef = useRef(0)
+    const lastAssistantParts = useMemo(() => {
+        const last = messages[messages.length - 1]
+        return (last?.parts ?? []) as { type?: string; state?: string }[]
+    }, [messages])
     useStreamWatchdog({
         status,
         activityKey: messages,
+        streamingTimeoutMs: streamingTimeoutForPhase(lastAssistantParts),
         onTimeout: () => {
             stop()
             setGenerationPhase("idle")
+
+            // Auto-retry once — a stalled stream is usually a transient
+            // gateway reset; regenerate replays from the last user message.
+            const hasUserMessage = messages.some((m) => m.role === "user")
+            if (watchdogAutoRetryRef.current < 1 && hasUserMessage) {
+                watchdogAutoRetryRef.current++
+                toast.info(dict.errors.connectionRetrying)
+                regenerate()
+                return
+            }
+
             const text = dict.errors.connectionLost
             setMessages((currentMessages) => [
                 ...currentMessages,
@@ -1205,6 +1227,7 @@ export default function ChatPanel({
         autoRetryCountRef.current = 0
         continuationRetryCountRef.current = 0
         partialXmlRef.current = ""
+        watchdogAutoRetryRef.current = 0
 
         const config = getSelectedAIConfig()
 

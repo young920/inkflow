@@ -2,6 +2,8 @@
 
 import {
     AlertCircle,
+    ArrowDown,
+    ArrowUp,
     Check,
     ChevronRight,
     Clock,
@@ -10,6 +12,7 @@ import {
     Eye,
     EyeOff,
     Key,
+    Layers,
     Link2,
     Loader2,
     Plus,
@@ -277,6 +280,31 @@ export function ModelConfigDialog({
         deleteModel(selectedProviderId, modelConfigId)
     }
 
+    // === Fallback chain (global, ordered) ===
+    const fallbackModelLabel = (id: string) => {
+        const model = modelConfig.models.find((m) => m.id === id)
+        return model ? `${model.providerLabel} · ${model.modelId}` : id
+    }
+    const availableFallbacks = modelConfig.models.filter(
+        (m) =>
+            m.id !== modelConfig.selectedModelId &&
+            !modelConfig.fallbackModelIds.includes(m.id),
+    )
+    const moveFallback = (index: number, direction: -1 | 1) => {
+        const ids = [...modelConfig.fallbackModelIds]
+        const target = index + direction
+        if (target < 0 || target >= ids.length) return
+        const moved = ids[index]
+        const reordered = ids.filter((_, i) => i !== index)
+        reordered.splice(target, 0, moved)
+        modelConfig.setFallbackModelIds(reordered)
+    }
+    const removeFallback = (id: string) => {
+        modelConfig.setFallbackModelIds(
+            modelConfig.fallbackModelIds.filter((x) => x !== id),
+        )
+    }
+
     // Pull the full model list from the provider's /models endpoint and add
     // every model that isn't configured yet (unvalidated — run 测试 after).
     const handleFetchAllModels = async () => {
@@ -452,6 +480,97 @@ export function ModelConfigDialog({
     const getProviderDisplayName = (provider: ProviderConfig) => {
         return provider.name || PROVIDER_INFO[provider.provider].label
     }
+
+    // Fallback Chain Section (global) — rendered in both branches below
+    const fallbackSection = (
+        <ConfigSection title={dict.modelConfig.fallbackChain} icon={Layers}>
+            <p className="text-xs text-muted-foreground">
+                {dict.modelConfig.fallbackChainHint}
+            </p>
+            <div className="space-y-1.5">
+                {modelConfig.fallbackModelIds.length === 0 && (
+                    <p className="text-xs text-muted-foreground/70">
+                        {dict.modelConfig.fallbackChainEmpty}
+                    </p>
+                )}
+                {modelConfig.fallbackModelIds.map((id, idx) => (
+                    <div
+                        key={id}
+                        className="flex items-center justify-between rounded-lg border border-border-subtle bg-surface-2/50 px-3 py-1.5"
+                    >
+                        <div className="flex items-center gap-2 min-w-0">
+                            <span className="text-[11px] text-muted-foreground/70 w-4 shrink-0">
+                                {idx + 1}.
+                            </span>
+                            <span
+                                className="text-sm truncate"
+                                title={fallbackModelLabel(id)}
+                            >
+                                {fallbackModelLabel(id)}
+                            </span>
+                        </div>
+                        <div className="flex items-center gap-0.5 shrink-0">
+                            <Button
+                                variant="ghost"
+                                size="icon"
+                                className="h-6 w-6"
+                                disabled={idx === 0}
+                                onClick={() => moveFallback(idx, -1)}
+                                aria-label="Move up"
+                            >
+                                <ArrowUp className="h-3 w-3" />
+                            </Button>
+                            <Button
+                                variant="ghost"
+                                size="icon"
+                                className="h-6 w-6"
+                                disabled={
+                                    idx ===
+                                    modelConfig.fallbackModelIds.length - 1
+                                }
+                                onClick={() => moveFallback(idx, 1)}
+                                aria-label="Move down"
+                            >
+                                <ArrowDown className="h-3 w-3" />
+                            </Button>
+                            <Button
+                                variant="ghost"
+                                size="icon"
+                                className="h-6 w-6 text-muted-foreground hover:text-destructive"
+                                onClick={() => removeFallback(id)}
+                                aria-label="Remove"
+                            >
+                                <X className="h-3 w-3" />
+                            </Button>
+                        </div>
+                    </div>
+                ))}
+            </div>
+            <Select
+                value=""
+                onValueChange={(id) => {
+                    if (!id) return
+                    modelConfig.setFallbackModelIds([
+                        ...modelConfig.fallbackModelIds,
+                        id,
+                    ])
+                }}
+            >
+                <SelectTrigger className="h-8 text-sm">
+                    <SelectValue
+                        placeholder={dict.modelConfig.fallbackAddPlaceholder}
+                    />
+                </SelectTrigger>
+                <SelectContent>
+                    {availableFallbacks.map((model) => (
+                        <SelectItem key={model.id} value={model.id}>
+                            {model.providerLabel} · {model.modelId}
+                        </SelectItem>
+                    ))}
+                </SelectContent>
+            </Select>
+        </ConfigSection>
+    )
 
     return (
         <Dialog open={open} onOpenChange={onOpenChange}>
@@ -1761,20 +1880,32 @@ export function ModelConfigDialog({
                                             )}
                                         </div>
                                     </ConfigSection>
+                                    {fallbackSection}
                                 </div>
                             </ScrollArea>
                         ) : (
-                            <div className="h-full flex flex-col items-center justify-center p-8 text-center">
-                                <div className="inline-flex items-center justify-center w-16 h-16 rounded-2xl bg-surface-2 mb-4">
-                                    <Server className="h-8 w-8 text-muted-foreground" />
+                            <ScrollArea className="flex-1">
+                                <div className="p-6 space-y-8">
+                                    <div className="flex flex-col items-center justify-center py-16 text-center">
+                                        <div className="inline-flex items-center justify-center w-16 h-16 rounded-2xl bg-surface-2 mb-4">
+                                            <Server className="h-8 w-8 text-muted-foreground" />
+                                        </div>
+                                        <h3 className="font-semibold text-lg tracking-tight mb-1">
+                                            {
+                                                dict.modelConfig
+                                                    .configureProviders
+                                            }
+                                        </h3>
+                                        <p className="text-sm text-muted-foreground max-w-xs">
+                                            {
+                                                dict.modelConfig
+                                                    .selectProviderHint
+                                            }
+                                        </p>
+                                    </div>
+                                    {fallbackSection}
                                 </div>
-                                <h3 className="font-semibold text-lg tracking-tight mb-1">
-                                    {dict.modelConfig.configureProviders}
-                                </h3>
-                                <p className="text-sm text-muted-foreground max-w-xs">
-                                    {dict.modelConfig.selectProviderHint}
-                                </p>
-                            </div>
+                            </ScrollArea>
                         )}
                     </div>
                 </div>

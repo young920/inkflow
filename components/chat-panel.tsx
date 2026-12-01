@@ -31,7 +31,11 @@ import { useDiagram } from "@/contexts/diagram-context"
 import { useExcalidraw } from "@/contexts/excalidraw-context"
 import { useDiagramToolHandlers } from "@/hooks/use-diagram-tool-handlers"
 import { useDictionary } from "@/hooks/use-dictionary"
-import { getSelectedAIConfig, useModelConfig } from "@/hooks/use-model-config"
+import {
+    getFallbackChainHeader,
+    getSelectedAIConfig,
+    useModelConfig,
+} from "@/hooks/use-model-config"
 import { useSessionManager } from "@/hooks/use-session-manager"
 import { useStreamWatchdog } from "@/hooks/use-stream-watchdog"
 import { useValidateDiagram } from "@/hooks/use-validate-diagram"
@@ -1269,6 +1273,9 @@ export default function ChatPanel({
                     ...(config.selectedModelId && {
                         "x-selected-model-id": config.selectedModelId,
                     }),
+                    // Ordered fallback chain: server retries the next model
+                    // when the selected one fails before its first chunk
+                    "x-fallback-chain": getFallbackChainHeader(),
                     // Canvas mode so the server can switch diagram tool instructions
                     "x-canvas-mode": canvasMode,
                     ...(minimalStyle && {
@@ -1619,6 +1626,7 @@ export default function ChatPanel({
                     showUnvalidatedModels={modelConfig.showUnvalidatedModels}
                     shouldFocus={shouldFocusInput}
                     onFocused={() => setShouldFocusInput(false)}
+                    onReplaceInput={setInput}
                 />
             </footer>
 

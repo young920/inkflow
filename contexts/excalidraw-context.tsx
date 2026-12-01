@@ -8,6 +8,7 @@ import {
     type ExcalidrawElementSpec,
     type ExcalidrawSceneSpec,
     isExcalidrawJson,
+    mergeExcalidrawSceneWithOffset,
     parseExcalidrawScene,
     serializeExcalidrawFile,
 } from "@/lib/excalidraw-converter"
@@ -20,9 +21,14 @@ interface ExcalidrawContextType {
     /**
      * Load a scene from a spec (array or {elements}) or full .excalidraw JSON.
      * Runs Excalidraw's restoreElements validation before committing.
+     * With placement "append", the new content is merged to the right of the
+     * existing scene (Excalidraw has no page concept).
      * Returns an error string, or null on success.
      */
-    loadExcalidrawScene: (input: string) => Promise<string | null>
+    loadExcalidrawScene: (
+        input: string,
+        placement?: "replace" | "append",
+    ) => Promise<string | null>
     /** Replace the whole scene with given elements (internal use) */
     applyElements: (elements: ConvertedElement[]) => void
     /** Clear the canvas */
@@ -55,7 +61,10 @@ export function ExcalidrawProvider({
     }, [])
 
     const loadExcalidrawScene = useCallback(
-        async (input: string): Promise<string | null> => {
+        async (
+            input: string,
+            placement: "replace" | "append" = "replace",
+        ): Promise<string | null> => {
             let parsedElements: ConvertedElement[] | null
             if (isExcalidrawJson(input)) {
                 try {
@@ -84,6 +93,13 @@ export function ExcalidrawProvider({
 
             if (!parsedElements || parsedElements.length === 0) {
                 return "Invalid Excalidraw element spec: elements must be an array of {type: rectangle|ellipse|diamond|text|arrow|line, x, y, ...}"
+            }
+
+            if (placement === "append") {
+                parsedElements = mergeExcalidrawSceneWithOffset(
+                    elementsRef.current,
+                    parsedElements,
+                )
             }
 
             // CRITICAL: raw generated elements are missing many internal fields;
@@ -120,6 +136,19 @@ export function ExcalidrawProvider({
     const registerApi = useCallback((api: ExcalidrawImperativeAPI | null) => {
         apiRef.current = api
         setIsReady(!!api)
+        // Dev/test automation hook (desktop debugging, e2e assertions).
+        // Never exposed in production builds.
+        if (
+            api &&
+            process.env.NODE_ENV !== "production" &&
+            typeof window !== "undefined"
+        ) {
+            ;(
+                window as unknown as {
+                    __excalidrawApi?: ExcalidrawImperativeAPI
+                }
+            ).__excalidrawApi = api
+        }
         // Restore pending scene (loaded before canvas mounted)
         if (api && elementsRef.current.length > 0) {
             api.updateScene({

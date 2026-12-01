@@ -95,9 +95,14 @@ test.describe("Model Config Fetch All Models", () => {
 
         await openModelConfigDialog(page)
 
-        // Add an OpenAI provider (supported by fetch-models)
+        // Add an OpenAI provider (supported by fetch-models).
+        // Target the provider combobox by its placeholder text — the dialog
+        // also contains the fallback-chain Select ("Add a fallback model…").
         const dialog = page.locator('[role="dialog"]').last()
-        await dialog.getByRole("combobox").click()
+        await dialog
+            .getByRole("combobox")
+            .filter({ hasText: /Add Provider|添加提供商/i })
+            .click()
         await page
             .getByRole("option", { name: /OpenAI/i })
             .filter({ hasNotText: /Azure/i })

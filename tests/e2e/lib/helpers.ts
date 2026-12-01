@@ -10,6 +10,7 @@ export function createMockSSEResponse(
     xml: string,
     text: string,
     toolName = "display_diagram",
+    toolInput?: Record<string, unknown>,
 ) {
     const messageId = `msg_${Date.now()}`
     const toolCallId = `call_${Date.now()}`
@@ -21,7 +22,12 @@ export function createMockSSEResponse(
         { type: "text-delta", id: textId, delta: text },
         { type: "text-end", id: textId },
         { type: "tool-input-start", toolCallId, toolName },
-        { type: "tool-input-available", toolCallId, toolName, input: { xml } },
+        {
+            type: "tool-input-available",
+            toolCallId,
+            toolName,
+            input: toolInput ?? { xml },
+        },
         {
             type: "tool-output-available",
             toolCallId,

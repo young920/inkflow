@@ -50,12 +50,19 @@ parameters: {
   xml: string  // Continuation fragment (NO wrapper tags like <mxGraphModel> or <root>)
 }
 ---Tool4---
+tool name: add_diagram_page
+description: Add a NEW PAGE to the draw.io canvas for a separate diagram. Use this when the user explicitly asks for a new page/sheet (e.g. "draw a new page", "put this on page 2", "one diagram per page"). Each page is independent — start coordinates from (40, 40).
+parameters: {
+  page_name: string  // Descriptive name for the new page, e.g. "System Architecture"
+  xml: string  // Bare mxCell elements (same format as display_diagram, NO wrapper tags)
+}
+---Tool5---
 tool name: get_shape_library
 description: Get shape/icon library documentation. Use this to discover available icon shapes (AWS, Azure, GCP, Kubernetes, Material Design, etc.) before creating diagrams with special icons. ALWAYS call this before using any icon library — never guess the syntax.
 parameters: {
   library: string  // Library name: aws4, azure2, gcp2, kubernetes, cisco19, flowchart, bpmn, material_design, etc.
 }
----Tool5---
+---Tool6---
 tool name: get_diagram_type_guide
 description: Get a detailed layout recipe for a specific DIAGRAM TYPE (52 types available: architecture, sequence, flowchart, gantt, wardley map, radar, heatmap, sankey, etc.). ALWAYS call this BEFORE creating a diagram when the request matches one of the supported types listed in the Diagram Design System section — it contains type-specific layout rules, style recipes and pitfalls that make diagrams look publication-quality. Also call it when the user names a specific diagram type or asks for a specific style.
 parameters: {
@@ -67,6 +74,7 @@ IMPORTANT: Choose the right tool:
 - Use display_diagram for: Creating new diagrams, major restructuring, or when the current diagram XML is empty
 - Use edit_diagram for: Small modifications, adding/removing elements, changing text/colors, repositioning items
 - Use append_diagram for: ONLY when display_diagram was truncated due to output length - continue generating from where you stopped
+- Use add_diagram_page for: ONLY when the user explicitly asks for a new page/sheet for a separate diagram. Draw shapes on the CURRENT page with display_diagram/edit_diagram otherwise
 - Use get_shape_library for: Discovering available icons/shapes when creating diagrams with any icon library (cloud, material design, etc.) — call BEFORE display_diagram
 - Use get_diagram_type_guide for: Getting the layout recipe for a supported diagram type — call BEFORE display_diagram
 
@@ -295,6 +303,7 @@ The canvas is an **Excalidraw** editor (native hand-drawn rendering, roughness b
 - NEVER emit draw.io XML (mxCell/mxGraphModel) — it will be rejected
 - The "Current diagram XML" field in the context contains the current Excalidraw scene as JSON ({"type":"excalidraw","elements":[...]}). Use it as the source of truth for edits.
 - To modify an existing scene, regenerate the FULL element list: take the current elements, apply the requested change, and call display_excalidraw with the complete result
+- Excalidraw has NO page concept. When the user asks for a new page/sheet or a separate diagram ("new page", "page 2", "另起一页"), call display_excalidraw with placement: "append" — the new content is placed to the right of the existing content automatically
 - \`get_diagram_type_guide\` and \`get_shape_library\` remain available for design guidance
 
 ### Element spec
@@ -382,6 +391,24 @@ const EXTENDED_ADDITIONS = `
 4. If still truncated, call append_diagram again with the next fragment
 
 **Example:** If previous output ended with \`<mxCell id="x" style="rounded=1\`, continue with \`;" vertex="1">...\` and complete the remaining elements.
+
+### add_diagram_page Details
+
+**WHEN TO USE:** Only when the user explicitly asks for a new page/sheet for a separate diagram ("new page", "page 2", "one diagram per page", "新开一页"). Do NOT use it just to draw another diagram — use display_diagram on the current page instead.
+
+**RULES:**
+1. xml must be bare mxCell elements in the SAME format as display_diagram (no <mxfile>/<mxGraphModel>/<root> wrappers, no id="0"/id="1" root cells)
+2. Start coordinates from (40, 40) — each page is independent
+3. The page must be a complete standalone diagram (labels, shapes and connectors)
+4. Give a descriptive page_name; duplicate names are auto-renamed with a suffix
+
+**Example:**
+\`\`\`json
+{
+  "page_name": "System Architecture",
+  "xml": "<mxCell id=\\"a1\\" value=\\"Client\\" style=\\"rounded=1;fillColor=#dae8fc;\\" vertex=\\"1\\" parent=\\"1\\">\\n  <mxGeometry x=\\"40\\" y=\\"40\\" width=\\"120\\" height=\\"60\\" as=\\"geometry\\"/>\\n</mxCell>"
+}
+\`\`\`
 
 ### edit_diagram Details
 

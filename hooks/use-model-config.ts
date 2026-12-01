@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react"
 import { getApiEndpoint } from "@/lib/base-path"
+import { buildFallbackEntries, MAX_FALLBACK_MODELS } from "@/lib/model-fallback"
 import type { FlattenedServerModel } from "@/lib/server-model-config"
 import { STORAGE_KEYS } from "@/lib/storage"
 import {
@@ -110,10 +111,12 @@ export interface UseModelConfigReturn {
     models: FlattenedModel[]
     selectedModel: FlattenedModel | undefined
     selectedModelId: string | undefined
+    fallbackModelIds: string[]
     showUnvalidatedModels: boolean
 
     // Actions
     setSelectedModelId: (modelId: string | undefined) => void
+    setFallbackModelIds: (ids: string[]) => void
     setShowUnvalidatedModels: (show: boolean) => void
     addProvider: (provider: ProviderName) => ProviderConfig
     updateProvider: (
@@ -226,6 +229,20 @@ export function useModelConfig(): UseModelConfigReturn {
         setConfig((prev) => ({
             ...prev,
             selectedModelId: modelId,
+        }))
+    }, [])
+
+    const setFallbackModelIds = useCallback((ids: string[]) => {
+        setConfig((prev) => ({
+            ...prev,
+            fallbackModelIds: ids
+                .filter(
+                    (id) =>
+                        typeof id === "string" &&
+                        id.length > 0 &&
+                        id !== prev.selectedModelId,
+                )
+                .slice(0, MAX_FALLBACK_MODELS),
         }))
     }, [])
 
@@ -354,8 +371,10 @@ export function useModelConfig(): UseModelConfigReturn {
         models,
         selectedModel,
         selectedModelId: config.selectedModelId,
+        fallbackModelIds: config.fallbackModelIds ?? [],
         showUnvalidatedModels: config.showUnvalidatedModels ?? false,
         setSelectedModelId,
+        setFallbackModelIds,
         setShowUnvalidatedModels,
         addProvider,
         updateProvider,
@@ -479,4 +498,21 @@ export function getSelectedAIConfig(): {
         // Vertex AI credentials (Express Mode)
         vertexApiKey: model.vertexApiKey || "",
     }
+}
+
+/**
+ * Serialize the ordered fallback chain for the x-fallback-chain header.
+ * Returns "[]" (empty chain) when no fallbacks are configured.
+ */
+export function getFallbackChainHeader(): string {
+    if (typeof window === "undefined") return "[]"
+    const stored = localStorage.getItem(STORAGE_KEYS.modelConfigs)
+    if (!stored) return "[]"
+    let config: MultiModelConfig
+    try {
+        config = JSON.parse(stored)
+    } catch {
+        return "[]"
+    }
+    return JSON.stringify(buildFallbackEntries(config))
 }

@@ -58,7 +58,8 @@
         "clickToEdit": "クリックして編集",
         "editMessage": "メッセージを編集",
         "saveAndSubmit": "保存して送信",
-        "ExtractURL": "URLから抽出"
+        "ExtractURL": "URLから抽出",
+        "chooseStyle": "図表スタイルを選択"
     },
     "examples": {
         "title": "AI でダイアグラムを作成",
@@ -213,6 +214,7 @@
         "generateDiagram": "ダイアグラムを生成",
         "editDiagram": "ダイアグラムを編集",
         "appendDiagram": "ダイアグラムに追加",
+        "addDiagramPage": "新しいページ",
         "complete": "完了",
         "error": "エラー",
         "truncated": "切り捨て",
@@ -220,6 +222,7 @@
         "runningDisplay": "図を生成しています…",
         "runningEdit": "図を編集しています…",
         "runningAppend": "図を追記しています…",
+        "runningAddPage": "新しいページを追加しています…",
         "runningGuide": "デザインガイドを参照中…",
         "runningLibrary": "シェイプライブラリを読み込み中…",
         "streamedChars": "{chars} 文字生成済み",
@@ -316,6 +319,10 @@
         "selectProvider": "プロバイダーを選択または追加してください",
         "configureMultiple": "複数のAIプロバイダーを設定して簡単に切り替え",
         "apiKeyStored": "APIキーはブラウザにローカル保存されます",
+        "fallbackChain": "フォールバック順",
+        "fallbackChainHint": "選択したモデルが応答開始前に失敗した場合、下のモデルへ自動的に切り替えます（最大3個）。",
+        "fallbackChainEmpty": "フォールバックモデルがありません。下から選択して追加してください。",
+        "fallbackAddPlaceholder": "フォールバックモデルを追加…",
         "test": "テスト",
         "validationError": "検証に失敗しました",
         "addModelFirst": "検証するには少なくとも1つのモデルを追加してください",

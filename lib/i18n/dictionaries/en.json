@@ -58,7 +58,8 @@
         "clickToEdit": "Click to edit",
         "editMessage": "Edit message",
         "saveAndSubmit": "Save & Submit",
-        "ExtractURL": "Extract from URL"
+        "ExtractURL": "Extract from URL",
+        "chooseStyle": "Choose a diagram style"
     },
     "examples": {
         "title": "Create diagrams with AI",
@@ -213,6 +214,7 @@
         "generateDiagram": "Generate Diagram",
         "editDiagram": "Edit Diagram",
         "appendDiagram": "Continue Diagram",
+        "addDiagramPage": "New Page",
         "complete": "Complete",
         "error": "Error",
         "truncated": "Truncated",
@@ -220,6 +222,7 @@
         "runningDisplay": "Drawing the diagram…",
         "runningEdit": "Editing the diagram…",
         "runningAppend": "Extending the diagram…",
+        "runningAddPage": "Adding a new page…",
         "runningGuide": "Looking up the design guide…",
         "runningLibrary": "Loading the shape library…",
         "streamedChars": "{chars} chars generated",
@@ -316,6 +319,10 @@
         "selectProvider": "Select a provider or add a new one",
         "configureMultiple": "Configure multiple AI providers and switch between them easily",
         "apiKeyStored": "API keys are stored locally in your browser",
+        "fallbackChain": "Fallback Chain",
+        "fallbackChainHint": "When the selected model fails before responding, the next model below is tried automatically (max 3).",
+        "fallbackChainEmpty": "No fallback models. Pick one below to add it.",
+        "fallbackAddPlaceholder": "Add a fallback model…",
         "test": "Test",
         "validationError": "Validation failed",
         "addModelFirst": "Add at least one model to validate",

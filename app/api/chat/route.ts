@@ -29,6 +29,14 @@ import {
     wrapWithObserve,
 } from "@/lib/langfuse"
 import {
+    entryToClientOverrides,
+    FALLBACK_CHAIN_HEADER,
+    type FallbackCandidate,
+    parseFallbackChainHeader,
+    runFallbackLoop,
+    sanitizeFallbackError,
+} from "@/lib/model-fallback"
+import {
     checkAndIncrementRequest,
     isQuotaEnabled,
     recordTokenUsage,
@@ -254,32 +262,17 @@ async function handleChatRequest(req: Request): Promise<Response> {
         `[Client Overrides] provider: ${clientOverrides.provider}, modelId: ${clientOverrides.modelId}`,
     )
 
-    // Get AI model with optional client overrides
-    const {
-        model,
-        providerOptions,
-        headers,
-        modelId,
-        provider: resolvedProvider,
-    } = getAIModel(clientOverrides)
+    // Get AI model with optional client overrides (primary candidate; only
+    // modelId is needed here for the early vision check below — buildAttempt
+    // re-resolves the full model per candidate)
+    const { modelId } = getAIModel(clientOverrides)
 
-    // Check if model supports prompt caching
+    // Check if model supports prompt caching (primary candidate; used for the
+    // history cache point below — buildAttempt recomputes per candidate)
     const shouldCache = supportsPromptCaching(modelId)
     console.log(
         `[Prompt Caching] ${shouldCache ? "ENABLED" : "DISABLED"} for model: ${modelId}`,
     )
-
-    // Get the appropriate system prompt based on model (extended for Opus/Haiku 4.5)
-    const systemMessage = getSystemPrompt(
-        modelId,
-        minimalStyle,
-        sketchStyle,
-        canvasMode,
-        darkMode,
-    )
-    const finalSystemMessage = customSystemMessage
-        ? `${systemMessage}\n\n## Custom Instructions\n${customSystemMessage}`
-        : systemMessage
 
     // Extract file parts (images) from the last user message
     const fileParts =
@@ -451,171 +444,233 @@ ${userInputText}
         }
     }
 
-    // System messages with multiple cache breakpoints for optimal caching:
-    // - Breakpoint 1: System instructions + custom instructions - changes when user updates custom system message
-    // - Breakpoint 2: Current XML context - changes per diagram, but constant within a conversation turn
-    // Some providers (e.g. MiniMax) don't support multiple system messages
-    // Merge them into a single system message for compatibility
-    const isSingleSystemProvider = SINGLE_SYSTEM_PROVIDERS.has(resolvedProvider)
+    // === Per-candidate attempt builder ===
+    // Each fallback candidate re-resolves the model, system prompt, and cache
+    // headers. Returns null when the candidate cannot serve this request.
+    const buildAttempt = async (
+        candidateOverrides: Record<string, unknown>,
+    ): Promise<{
+        result: ReturnType<typeof streamText>
+        modelId: string
+    } | null> => {
+        let overrides: Record<string, unknown> = candidateOverrides
+        if (
+            typeof candidateOverrides.selectedModelId === "string" &&
+            candidateOverrides.selectedModelId.startsWith("server:")
+        ) {
+            const serverModel = await findServerModelById(
+                candidateOverrides.selectedModelId,
+            )
+            if (serverModel) {
+                overrides = {
+                    ...candidateOverrides,
+                    apiKeyEnv: serverModel.apiKeyEnv,
+                    baseUrlEnv: serverModel.baseUrlEnv,
+                    provider:
+                        serverModel.provider || candidateOverrides.provider,
+                }
+            }
+        }
 
-    const xmlContext = `${
-        previousXml
-            ? `Previous diagram XML (before user's last message):
+        const {
+            model,
+            providerOptions,
+            headers,
+            modelId,
+            provider: resolvedProvider,
+        } = getAIModel(overrides)
+
+        // Skip candidates without vision support so the chain moves on
+        if (fileParts.length > 0 && !supportsImageInput(modelId)) return null
+
+        const shouldCache = supportsPromptCaching(modelId)
+        console.log(
+            `[Prompt Caching] ${shouldCache ? "ENABLED" : "DISABLED"} for model: ${modelId}`,
+        )
+
+        // Get the appropriate system prompt based on model (extended for Opus/Haiku 4.5)
+        const systemMessage = getSystemPrompt(
+            modelId,
+            minimalStyle,
+            sketchStyle,
+            canvasMode,
+            darkMode,
+        )
+        const finalSystemMessage = customSystemMessage
+            ? `${systemMessage}\n\n## Custom Instructions\n${customSystemMessage}`
+            : systemMessage
+
+        // System messages with multiple cache breakpoints for optimal caching:
+        // - Breakpoint 1: System instructions + custom instructions - changes when user updates custom system message
+        // - Breakpoint 2: Current XML context - changes per diagram, but constant within a conversation turn
+        // Some providers (e.g. MiniMax) don't support multiple system messages
+        // Merge them into a single system message for compatibility
+        const isSingleSystemProvider =
+            SINGLE_SYSTEM_PROVIDERS.has(resolvedProvider)
+
+        const xmlContext = `${
+            previousXml
+                ? `Previous diagram XML (before user's last message):
 """xml
 ${previousXml}
 """
 
 `
-            : ""
-    }Current diagram XML (AUTHORITATIVE - the source of truth):
+                : ""
+        }Current diagram XML (AUTHORITATIVE - the source of truth):
 """xml
 ${xml || ""}
 """
 
 IMPORTANT: The "Current diagram XML" is the SINGLE SOURCE OF TRUTH for what's on the canvas right now. The user can manually add, delete, or modify shapes directly in draw.io. Always count and describe elements based on the CURRENT XML, not on what you previously generated. If both previous and current XML are shown, compare them to understand what the user changed. When using edit_diagram, COPY search patterns exactly from the CURRENT XML - attribute order matters!`
 
-    const systemMessages = isSingleSystemProvider
-        ? [
-              {
-                  role: "system" as const,
-                  content: `${finalSystemMessage}\n\n${xmlContext}`,
-              },
-          ]
-        : [
-              // Cache breakpoint 1: Instructions (+ optional custom instructions)
-              {
-                  role: "system" as const,
-                  content: finalSystemMessage,
-                  ...(shouldCache && {
-                      providerOptions: {
-                          bedrock: { cachePoint: { type: "default" } },
-                      },
-                  }),
-              },
-              // Cache breakpoint 2: Previous and Current diagram XML context
-              {
-                  role: "system" as const,
-                  content: xmlContext,
-                  ...(shouldCache && {
-                      providerOptions: {
-                          bedrock: { cachePoint: { type: "default" } },
-                      },
-                  }),
-              },
-          ]
+        const systemMessages = isSingleSystemProvider
+            ? [
+                  {
+                      role: "system" as const,
+                      content: `${finalSystemMessage}\n\n${xmlContext}`,
+                  },
+              ]
+            : [
+                  // Cache breakpoint 1: Instructions (+ optional custom instructions)
+                  {
+                      role: "system" as const,
+                      content: finalSystemMessage,
+                      ...(shouldCache && {
+                          providerOptions: {
+                              bedrock: { cachePoint: { type: "default" } },
+                          },
+                      }),
+                  },
+                  // Cache breakpoint 2: Previous and Current diagram XML context
+                  {
+                      role: "system" as const,
+                      content: xmlContext,
+                      ...(shouldCache && {
+                          providerOptions: {
+                              bedrock: { cachePoint: { type: "default" } },
+                          },
+                      }),
+                  },
+              ]
 
-    const allMessages = [...systemMessages, ...enhancedMessages]
+        const allMessages = [...systemMessages, ...enhancedMessages]
 
-    const result = streamText({
-        model,
-        abortSignal: req.signal,
-        ...(process.env.MAX_OUTPUT_TOKENS && {
-            maxOutputTokens: parseInt(process.env.MAX_OUTPUT_TOKENS, 10),
-        }),
-        stopWhen: stepCountIs(5),
-        // Repair truncated tool calls when maxOutputTokens is reached mid-JSON
-        experimental_repairToolCall: async ({ toolCall, error }) => {
-            // DEBUG: Log what we're trying to repair
-            console.log(`[repairToolCall] Tool: ${toolCall.toolName}`)
-            console.log(
-                `[repairToolCall] Error: ${error.name} - ${error.message}`,
-            )
-            console.log(`[repairToolCall] Input type: ${typeof toolCall.input}`)
-            console.log(`[repairToolCall] Input value:`, toolCall.input)
-
-            // Only attempt repair for invalid tool input (broken JSON from truncation)
-            if (
-                error instanceof InvalidToolInputError ||
-                error.name === "AI_InvalidToolInputError"
-            ) {
-                try {
-                    // Pre-process to fix common LLM JSON errors that jsonrepair can't handle
-                    let inputToRepair = toolCall.input
-                    if (typeof inputToRepair === "string") {
-                        // Fix `:=` instead of `: ` (LLM sometimes generates this)
-                        inputToRepair = inputToRepair.replace(/:=/g, ": ")
-                        // Fix `= "` instead of `: "`
-                        inputToRepair = inputToRepair.replace(/=\s*"/g, ': "')
-                        // Fix inconsistent quote escaping in XML attributes within JSON strings
-                        // Pattern: attribute="value\" where opening quote is unescaped but closing is escaped
-                        // Example: y="-20\" should be y=\"-20\"
-                        inputToRepair = inputToRepair.replace(
-                            /(\w+)="([^"]*?)\\"/g,
-                            '$1=\\"$2\\"',
-                        )
-                    }
-                    // Use jsonrepair to fix truncated JSON
-                    const repairedInput = jsonrepair(inputToRepair)
-                    console.log(
-                        `[repairToolCall] Repaired truncated JSON for tool: ${toolCall.toolName}`,
-                    )
-                    return { ...toolCall, input: repairedInput }
-                } catch (repairError) {
-                    console.warn(
-                        `[repairToolCall] Failed to repair JSON for tool: ${toolCall.toolName}`,
-                        repairError,
-                    )
-                    // Return a placeholder input to avoid API errors in multi-step
-                    // The tool will fail gracefully on client side
-                    if (toolCall.toolName === "edit_diagram") {
-                        return {
-                            ...toolCall,
-                            input: {
-                                operations: [],
-                                _error: "JSON repair failed - no operations to apply",
-                            },
-                        }
-                    }
-                    if (toolCall.toolName === "display_diagram") {
-                        return {
-                            ...toolCall,
-                            input: {
-                                xml: "",
-                                _error: "JSON repair failed - empty diagram",
-                            },
-                        }
-                    }
-                    return null
-                }
-            }
-            // Don't attempt to repair other errors (like NoSuchToolError)
-            return null
-        },
-        messages: allMessages,
-        ...(providerOptions && { providerOptions }), // This now includes all reasoning configs
-        ...(headers && { headers }),
-        // Langfuse telemetry config (returns undefined if not configured)
-        ...(getTelemetryConfig({ sessionId: validSessionId, userId }) && {
-            experimental_telemetry: getTelemetryConfig({
-                sessionId: validSessionId,
-                userId,
+        const result = streamText({
+            model,
+            abortSignal: req.signal,
+            ...(process.env.MAX_OUTPUT_TOKENS && {
+                maxOutputTokens: parseInt(process.env.MAX_OUTPUT_TOKENS, 10),
             }),
-        }),
-        onFinish: ({ text, totalUsage }) => {
-            // AI SDK 6 telemetry auto-reports token usage on its spans
-            setTraceOutput(text)
+            stopWhen: stepCountIs(5),
+            // Repair truncated tool calls when maxOutputTokens is reached mid-JSON
+            experimental_repairToolCall: async ({ toolCall, error }) => {
+                // DEBUG: Log what we're trying to repair
+                console.log(`[repairToolCall] Tool: ${toolCall.toolName}`)
+                console.log(
+                    `[repairToolCall] Error: ${error.name} - ${error.message}`,
+                )
+                console.log(
+                    `[repairToolCall] Input type: ${typeof toolCall.input}`,
+                )
+                console.log(`[repairToolCall] Input value:`, toolCall.input)
 
-            // Record token usage for server-side quota tracking (if enabled)
-            // Use totalUsage (cumulative across all steps) instead of usage (final step only)
-            // Include all 4 token types: input, output, cache read, cache write
-            if (
-                isQuotaEnabled() &&
-                !hasOwnApiKey &&
-                userId !== "anonymous" &&
-                totalUsage
-            ) {
-                const totalTokens =
-                    (totalUsage.inputTokens || 0) +
-                    (totalUsage.outputTokens || 0) +
-                    (totalUsage.cachedInputTokens || 0) +
-                    (totalUsage.inputTokenDetails?.cacheWriteTokens || 0)
-                recordTokenUsage(userId, totalTokens)
-            }
-        },
-        tools: {
-            // Client-side tool that will be executed on the client
-            display_diagram: {
-                description: `Display a diagram on draw.io. Pass ONLY the mxCell elements - wrapper tags and root cells are added automatically.
+                // Only attempt repair for invalid tool input (broken JSON from truncation)
+                if (
+                    error instanceof InvalidToolInputError ||
+                    error.name === "AI_InvalidToolInputError"
+                ) {
+                    try {
+                        // Pre-process to fix common LLM JSON errors that jsonrepair can't handle
+                        let inputToRepair = toolCall.input
+                        if (typeof inputToRepair === "string") {
+                            // Fix `:=` instead of `: ` (LLM sometimes generates this)
+                            inputToRepair = inputToRepair.replace(/:=/g, ": ")
+                            // Fix `= "` instead of `: "`
+                            inputToRepair = inputToRepair.replace(
+                                /=\s*"/g,
+                                ': "',
+                            )
+                            // Fix inconsistent quote escaping in XML attributes within JSON strings
+                            // Pattern: attribute="value\" where opening quote is unescaped but closing is escaped
+                            // Example: y="-20\" should be y=\"-20\"
+                            inputToRepair = inputToRepair.replace(
+                                /(\w+)="([^"]*?)\\"/g,
+                                '$1=\\"$2\\"',
+                            )
+                        }
+                        // Use jsonrepair to fix truncated JSON
+                        const repairedInput = jsonrepair(inputToRepair)
+                        console.log(
+                            `[repairToolCall] Repaired truncated JSON for tool: ${toolCall.toolName}`,
+                        )
+                        return { ...toolCall, input: repairedInput }
+                    } catch (repairError) {
+                        console.warn(
+                            `[repairToolCall] Failed to repair JSON for tool: ${toolCall.toolName}`,
+                            repairError,
+                        )
+                        // Return a placeholder input to avoid API errors in multi-step
+                        // The tool will fail gracefully on client side
+                        if (toolCall.toolName === "edit_diagram") {
+                            return {
+                                ...toolCall,
+                                input: {
+                                    operations: [],
+                                    _error: "JSON repair failed - no operations to apply",
+                                },
+                            }
+                        }
+                        if (toolCall.toolName === "display_diagram") {
+                            return {
+                                ...toolCall,
+                                input: {
+                                    xml: "",
+                                    _error: "JSON repair failed - empty diagram",
+                                },
+                            }
+                        }
+                        return null
+                    }
+                }
+                // Don't attempt to repair other errors (like NoSuchToolError)
+                return null
+            },
+            messages: allMessages,
+            ...(providerOptions && { providerOptions }), // This now includes all reasoning configs
+            ...(headers && { headers }),
+            // Langfuse telemetry config (returns undefined if not configured)
+            ...(getTelemetryConfig({ sessionId: validSessionId, userId }) && {
+                experimental_telemetry: getTelemetryConfig({
+                    sessionId: validSessionId,
+                    userId,
+                }),
+            }),
+            onFinish: ({ text, totalUsage }) => {
+                // AI SDK 6 telemetry auto-reports token usage on its spans
+                setTraceOutput(text)
+
+                // Record token usage for server-side quota tracking (if enabled)
+                // Use totalUsage (cumulative across all steps) instead of usage (final step only)
+                // Include all 4 token types: input, output, cache read, cache write
+                if (
+                    isQuotaEnabled() &&
+                    !hasOwnApiKey &&
+                    userId !== "anonymous" &&
+                    totalUsage
+                ) {
+                    const totalTokens =
+                        (totalUsage.inputTokens || 0) +
+                        (totalUsage.outputTokens || 0) +
+                        (totalUsage.cachedInputTokens || 0) +
+                        (totalUsage.inputTokenDetails?.cacheWriteTokens || 0)
+                    recordTokenUsage(userId, totalTokens)
+                }
+            },
+            tools: {
+                // Client-side tool that will be executed on the client
+                display_diagram: {
+                    description: `Display a diagram on draw.io. Pass ONLY the mxCell elements - wrapper tags and root cells are added automatically.
 
 VALIDATION RULES (XML will be rejected if violated):
 1. Generate ONLY mxCell elements - NO wrapper tags (<mxfile>, <mxGraphModel>, <root>)
@@ -646,14 +701,14 @@ Notes:
 - For AWS diagrams, use **AWS 2025 icons**.
 - For animated connectors, add "flowAnimation=1" to edge style.
 `,
-                inputSchema: z.object({
-                    xml: z
-                        .string()
-                        .describe("XML string to be displayed on draw.io"),
-                }),
-            },
-            edit_diagram: {
-                description: `Edit the current diagram by ID-based operations (update/add/delete cells).
+                    inputSchema: z.object({
+                        xml: z
+                            .string()
+                            .describe("XML string to be displayed on draw.io"),
+                    }),
+                },
+                edit_diagram: {
+                    description: `Edit the current diagram by ID-based operations (update/add/delete cells).
 
 Operations:
 - update: Replace an existing cell by its id. Provide cell_id and complete new_xml.
@@ -669,33 +724,33 @@ Example - Add a rectangle:
 
 Example - Delete container (children & edges auto-deleted):
 {"operations": [{"operation": "delete", "cell_id": "2"}]}`,
-                inputSchema: z.object({
-                    operations: z
-                        .array(
-                            z.object({
-                                operation: z
-                                    .enum(["update", "add", "delete"])
-                                    .describe(
-                                        "Operation to perform: add, update, or delete",
-                                    ),
-                                cell_id: z
-                                    .string()
-                                    .describe(
-                                        "The id of the mxCell. Must match the id attribute in new_xml.",
-                                    ),
-                                new_xml: z
-                                    .string()
-                                    .optional()
-                                    .describe(
-                                        "Complete mxCell XML element (required for update/add)",
-                                    ),
-                            }),
-                        )
-                        .describe("Array of operations to apply"),
-                }),
-            },
-            append_diagram: {
-                description: `Continue generating diagram XML when previous display_diagram output was truncated due to length limits.
+                    inputSchema: z.object({
+                        operations: z
+                            .array(
+                                z.object({
+                                    operation: z
+                                        .enum(["update", "add", "delete"])
+                                        .describe(
+                                            "Operation to perform: add, update, or delete",
+                                        ),
+                                    cell_id: z
+                                        .string()
+                                        .describe(
+                                            "The id of the mxCell. Must match the id attribute in new_xml.",
+                                        ),
+                                    new_xml: z
+                                        .string()
+                                        .optional()
+                                        .describe(
+                                            "Complete mxCell XML element (required for update/add)",
+                                        ),
+                                }),
+                            )
+                            .describe("Array of operations to apply"),
+                    }),
+                },
+                append_diagram: {
+                    description: `Continue generating diagram XML when previous display_diagram output was truncated due to length limits.
 
 WHEN TO USE: Only call this tool after display_diagram was truncated (you'll see an error message about truncation).
 
@@ -706,16 +761,39 @@ CRITICAL INSTRUCTIONS:
 4. If still truncated, call append_diagram again with the next fragment
 
 Example: If previous output ended with '<mxCell id="x" style="rounded=1', continue with ';" vertex="1">...' and complete the remaining elements.`,
-                inputSchema: z.object({
-                    xml: z
-                        .string()
-                        .describe(
-                            "Continuation XML fragment to append (NO wrapper tags)",
-                        ),
-                }),
-            },
-            get_shape_library: {
-                description: `Get draw.io shape/icon library documentation with style syntax and shape names.
+                    inputSchema: z.object({
+                        xml: z
+                            .string()
+                            .describe(
+                                "Continuation XML fragment to append (NO wrapper tags)",
+                            ),
+                    }),
+                },
+                add_diagram_page: {
+                    description: `Add a NEW PAGE to the draw.io canvas (multi-diagram support).
+
+WHEN TO USE: The user explicitly wants a new page/sheet for a separate diagram (e.g. "draw a new page", "put this on page 2", "open a new sheet"). For adding shapes to the CURRENT page use display_diagram or edit_diagram instead.
+
+RULES:
+1. xml must be bare mxCell elements in the SAME format as display_diagram (no <mxfile>/<mxGraphModel>/<root> wrappers)
+2. Start coordinates from (40, 40) on the new page — each page is independent
+3. A descriptive page_name is recommended (e.g. "System Architecture"); duplicates are auto-renamed
+4. Each page must be a complete standalone diagram (include labels and connectors)`,
+                    inputSchema: z.object({
+                        page_name: z
+                            .string()
+                            .describe(
+                                'Name for the new page, e.g. "System Architecture"',
+                            ),
+                        xml: z
+                            .string()
+                            .describe(
+                                "Bare mxCell elements for the new page (same format as display_diagram, NO wrapper tags)",
+                            ),
+                    }),
+                },
+                get_shape_library: {
+                    description: `Get draw.io shape/icon library documentation with style syntax and shape names.
 
 Available libraries:
 - Cloud: aws4, azure2, gcp2, alibaba_cloud, openstack, salesforce
@@ -728,42 +806,42 @@ Available libraries:
 - Icons: webicons
 
 Call this tool to get shape names and usage syntax for a specific library.`,
-                inputSchema: z.object({
-                    library: z
-                        .string()
-                        .describe(
-                            "Library name (e.g., 'aws4', 'kubernetes', 'flowchart')",
-                        ),
-                }),
-                execute: async ({ library }) => {
-                    // Sanitize input - prevent path traversal attacks
-                    const sanitizedLibrary = library
-                        .toLowerCase()
-                        .replace(/[^a-z0-9_-]/g, "")
+                    inputSchema: z.object({
+                        library: z
+                            .string()
+                            .describe(
+                                "Library name (e.g., 'aws4', 'kubernetes', 'flowchart')",
+                            ),
+                    }),
+                    execute: async ({ library }) => {
+                        // Sanitize input - prevent path traversal attacks
+                        const sanitizedLibrary = library
+                            .toLowerCase()
+                            .replace(/[^a-z0-9_-]/g, "")
 
-                    if (sanitizedLibrary !== library.toLowerCase()) {
-                        return `Invalid library name "${library}". Use only letters, numbers, underscores, and hyphens.`
-                    }
-
-                    try {
-                        const res = await fetch(
-                            `${docsBaseUrl}/shape-libraries/${sanitizedLibrary}.md`,
-                        )
-                        if (!res.ok) {
-                            return `Library "${library}" not found. Available: aws4, azure2, gcp2, alibaba_cloud, cisco19, kubernetes, network, bpmn, flowchart, basic, arrows2, vvd, salesforce, citrix, sap, mscae, atlassian, fluidpower, electrical, pid, cabinets, floorplan, webicons, infographic, sitemap, android, material_design, lean_mapping, openstack, rack`
+                        if (sanitizedLibrary !== library.toLowerCase()) {
+                            return `Invalid library name "${library}". Use only letters, numbers, underscores, and hyphens.`
                         }
-                        return await res.text()
-                    } catch (error) {
-                        console.error(
-                            `[get_shape_library] Error loading "${library}":`,
-                            error,
-                        )
-                        return `Error loading library "${library}". Please try again.`
-                    }
+
+                        try {
+                            const res = await fetch(
+                                `${docsBaseUrl}/shape-libraries/${sanitizedLibrary}.md`,
+                            )
+                            if (!res.ok) {
+                                return `Library "${library}" not found. Available: aws4, azure2, gcp2, alibaba_cloud, cisco19, kubernetes, network, bpmn, flowchart, basic, arrows2, vvd, salesforce, citrix, sap, mscae, atlassian, fluidpower, electrical, pid, cabinets, floorplan, webicons, infographic, sitemap, android, material_design, lean_mapping, openstack, rack`
+                            }
+                            return await res.text()
+                        } catch (error) {
+                            console.error(
+                                `[get_shape_library] Error loading "${library}":`,
+                                error,
+                            )
+                            return `Error loading library "${library}". Please try again.`
+                        }
+                    },
                 },
-            },
-            get_diagram_type_guide: {
-                description: `Get a detailed layout recipe for a specific diagram type from the Diagram Design System (52 types).
+                get_diagram_type_guide: {
+                    description: `Get a detailed layout recipe for a specific diagram type from the Diagram Design System (52 types).
 
 Call this BEFORE creating a diagram when the request matches a supported type. Each guide contains: best-for, concrete layout rules, draw.io style recipes with the design-system palette, a minimal XML skeleton, and common pitfalls.
 
@@ -775,52 +853,52 @@ Available types:
 - Spatial: exploded, axonometric-plan
 
 Use "style-guide" for the universal design-system rules (colors, node treatments, edge rules).`,
-                inputSchema: z.object({
-                    type: z
-                        .string()
-                        .describe(
-                            "Diagram type id (e.g. 'sequence', 'architecture', 'wardley', 'heatmap') or 'style-guide'",
-                        ),
-                }),
-                execute: async ({ type }) => {
-                    // Sanitize input - prevent path traversal attacks
-                    const sanitizedType = type
-                        .toLowerCase()
-                        .replace(/[^a-z0-9_-]/g, "")
+                    inputSchema: z.object({
+                        type: z
+                            .string()
+                            .describe(
+                                "Diagram type id (e.g. 'sequence', 'architecture', 'wardley', 'heatmap') or 'style-guide'",
+                            ),
+                    }),
+                    execute: async ({ type }) => {
+                        // Sanitize input - prevent path traversal attacks
+                        const sanitizedType = type
+                            .toLowerCase()
+                            .replace(/[^a-z0-9_-]/g, "")
 
-                    if (sanitizedType !== type.toLowerCase()) {
-                        return `Invalid type name "${type}". Use only letters, numbers, underscores, and hyphens.`
-                    }
-
-                    const relativePath =
-                        sanitizedType === "style-guide"
-                            ? "diagram-design/style-guide.md"
-                            : `diagram-design/types/${sanitizedType}.md`
-
-                    try {
-                        const res = await fetch(
-                            `${docsBaseUrl}/${relativePath}`,
-                        )
-                        if (!res.ok) {
-                            return `Type "${type}" not found. Available: architecture, architecture-delta, it-state, high-level, deployment, layers, medallion, data-flow, dp-integration, dp-security-matrix, dependency, db-schema, er, uml-class, event-modeling, requirement-traceability, sbgn, flowchart, sequence, state, swimlane, process, steps, timeline, gantt, schedule-network, kanban, journey, service-blueprint, story-map, loop, fishbone, sankey, git-graph, nested, tree, org-chart, pyramid, venn, quadrant, radar, polar, bar, line, scatter, heatmap, treemap, waterfall, wardley, unit-grid, exploded, axonometric-plan, style-guide`
+                        if (sanitizedType !== type.toLowerCase()) {
+                            return `Invalid type name "${type}". Use only letters, numbers, underscores, and hyphens.`
                         }
-                        return await res.text()
-                    } catch (error) {
-                        console.error(
-                            `[get_diagram_type_guide] Error loading "${type}":`,
-                            error,
-                        )
-                        return `Error loading type guide "${type}". Please try again.`
-                    }
+
+                        const relativePath =
+                            sanitizedType === "style-guide"
+                                ? "diagram-design/style-guide.md"
+                                : `diagram-design/types/${sanitizedType}.md`
+
+                        try {
+                            const res = await fetch(
+                                `${docsBaseUrl}/${relativePath}`,
+                            )
+                            if (!res.ok) {
+                                return `Type "${type}" not found. Available: architecture, architecture-delta, it-state, high-level, deployment, layers, medallion, data-flow, dp-integration, dp-security-matrix, dependency, db-schema, er, uml-class, event-modeling, requirement-traceability, sbgn, flowchart, sequence, state, swimlane, process, steps, timeline, gantt, schedule-network, kanban, journey, service-blueprint, story-map, loop, fishbone, sankey, git-graph, nested, tree, org-chart, pyramid, venn, quadrant, radar, polar, bar, line, scatter, heatmap, treemap, waterfall, wardley, unit-grid, exploded, axonometric-plan, style-guide`
+                            }
+                            return await res.text()
+                        } catch (error) {
+                            console.error(
+                                `[get_diagram_type_guide] Error loading "${type}":`,
+                                error,
+                            )
+                            return `Error loading type guide "${type}". Please try again.`
+                        }
+                    },
                 },
-            },
-            // Client-side tool for the Excalidraw canvas mode (executed on the
-            // client). Only declared in excalidraw mode — exposing both canvas
-            // tools at once lets the model pick the wrong canvas, whose tool
-            // then "succeeds" into an unmounted context (invisible output).
-            ...(canvasMode === "excalidraw" && {
-                display_excalidraw: {
-                    description: `Display a diagram on the Excalidraw canvas as a compact element spec. Excalidraw renders everything with a native hand-drawn (sketch) look.
+                // Client-side tool for the Excalidraw canvas mode (executed on the
+                // client). Only declared in excalidraw mode — exposing both canvas
+                // tools at once lets the model pick the wrong canvas, whose tool
+                // then "succeeds" into an unmounted context (invisible output).
+                ...(canvasMode === "excalidraw" && {
+                    display_excalidraw: {
+                        description: `Display a diagram on the Excalidraw canvas as a compact element spec. Excalidraw renders everything with a native hand-drawn (sketch) look.
 
 WHEN TO USE: Whenever the canvas is in Excalidraw mode (the system prompt will tell you).
 
@@ -833,6 +911,7 @@ RULES:
 4. Optional per-element colors: strokeColor, backgroundColor ("transparent" for no fill), textColor, fontSize.
 5. Use the Diagram Design System palette: ink strokes "#2d3142", edges "#4f5d75", ONE accent "#bf4520" on at most 1-2 focal elements (fill "#F2E7E4"), other fills "#ffffff" or "#ececec" for containers, textColor "#2d3142", sublabel text "#5a6580". Never rainbow palettes.
 6. Keep layouts tidy: align shapes, consistent spacing (40-80px gaps).
+7. Excalidraw has no page concept. When the user asks for a new page/sheet or a separate diagram, set placement to "append" — the new content is placed to the right of the existing content.
 
 Example:
 {"elements":[
@@ -841,87 +920,174 @@ Example:
   {"type":"arrow","x":130,"y":100,"points":[[0,0],[0,80]],"strokeColor":"#4f5d75"},
   {"type":"text","x":40,"y":300,"text":"Note: flow is top-down","textColor":"#5a6580"}
 ]}`,
-                    inputSchema: z.object({
-                        elements: z
-                            .array(
-                                z.object({
-                                    type: z.enum([
-                                        "rectangle",
-                                        "ellipse",
-                                        "diamond",
-                                        "text",
-                                        "arrow",
-                                        "line",
-                                    ]),
-                                    x: z.number().describe("X position"),
-                                    y: z.number().describe("Y position"),
-                                    width: z
-                                        .number()
-                                        .optional()
-                                        .describe("Width (shapes)"),
-                                    height: z
-                                        .number()
-                                        .optional()
-                                        .describe("Height (shapes)"),
-                                    text: z
-                                        .string()
-                                        .optional()
-                                        .describe(
-                                            "Label text (shape label or standalone text)",
-                                        ),
-                                    points: z
-                                        .array(z.array(z.number()))
-                                        .optional()
-                                        .describe(
-                                            "Relative point offsets for arrow/line, first is [0,0]",
-                                        ),
-                                    backgroundColor: z
-                                        .string()
-                                        .optional()
-                                        .describe("Fill color"),
-                                    strokeColor: z
-                                        .string()
-                                        .optional()
-                                        .describe("Stroke color"),
-                                    textColor: z
-                                        .string()
-                                        .optional()
-                                        .describe("Text color"),
-                                    fontSize: z
-                                        .number()
-                                        .optional()
-                                        .describe("Font size (default 16)"),
-                                }),
-                            )
-                            .describe("Element specs to display"),
-                        appState: z
-                            .object({
-                                viewBackgroundColor: z.string().optional(),
-                            })
-                            .optional(),
-                    }),
-                },
+                        inputSchema: z.object({
+                            elements: z
+                                .array(
+                                    z.object({
+                                        type: z.enum([
+                                            "rectangle",
+                                            "ellipse",
+                                            "diamond",
+                                            "text",
+                                            "arrow",
+                                            "line",
+                                        ]),
+                                        x: z.number().describe("X position"),
+                                        y: z.number().describe("Y position"),
+                                        width: z
+                                            .number()
+                                            .optional()
+                                            .describe("Width (shapes)"),
+                                        height: z
+                                            .number()
+                                            .optional()
+                                            .describe("Height (shapes)"),
+                                        text: z
+                                            .string()
+                                            .optional()
+                                            .describe(
+                                                "Label text (shape label or standalone text)",
+                                            ),
+                                        points: z
+                                            .array(z.array(z.number()))
+                                            .optional()
+                                            .describe(
+                                                "Relative point offsets for arrow/line, first is [0,0]",
+                                            ),
+                                        backgroundColor: z
+                                            .string()
+                                            .optional()
+                                            .describe("Fill color"),
+                                        strokeColor: z
+                                            .string()
+                                            .optional()
+                                            .describe("Stroke color"),
+                                        textColor: z
+                                            .string()
+                                            .optional()
+                                            .describe("Text color"),
+                                        fontSize: z
+                                            .number()
+                                            .optional()
+                                            .describe("Font size (default 16)"),
+                                    }),
+                                )
+                                .describe("Element specs to display"),
+                            appState: z
+                                .object({
+                                    viewBackgroundColor: z.string().optional(),
+                                })
+                                .optional(),
+                            placement: z
+                                .enum(["replace", "append"])
+                                .optional()
+                                .describe(
+                                    "replace (default): clear the canvas first. append: place the new diagram to the RIGHT of the existing content (Excalidraw has no pages — use this when the user asks for a new page/sheet or a separate diagram)",
+                                ),
+                        }),
+                    },
+                }),
+            },
+            ...(process.env.TEMPERATURE !== undefined && {
+                temperature: parseFloat(process.env.TEMPERATURE),
             }),
-        },
-        ...(process.env.TEMPERATURE !== undefined && {
-            temperature: parseFloat(process.env.TEMPERATURE),
-        }),
-    })
+        })
 
-    return result.toUIMessageStreamResponse({
-        sendReasoning: true,
-        messageMetadata: ({ part }) => {
-            if (part.type === "finish") {
-                const usage = (part as any).totalUsage
-                // AI SDK 6 provides totalTokens directly
-                return {
-                    totalTokens: usage?.totalTokens ?? 0,
-                    finishReason: (part as any).finishReason,
-                }
+        return { result, modelId }
+    }
+
+    // Ordered candidates: selected model first, then the fallback chain
+    const fallbackEntries = parseFallbackChainHeader(
+        req.headers.get(FALLBACK_CHAIN_HEADER),
+    )
+    const candidates: FallbackCandidate[] = [
+        {
+            modelLabel: `${clientOverrides.provider || "?"}/${clientOverrides.modelId || "?"}`,
+            overrides: clientOverrides,
+        },
+        ...fallbackEntries.map((entry) => {
+            const ov = entryToClientOverrides(entry)
+            return {
+                modelLabel: `${ov.provider || "?"}/${ov.modelId || "?"}`,
+                overrides: ov,
             }
-            return undefined
+        }),
+    ]
+
+    const messageMetadata = ({ part }: { part: { type: string } }) => {
+        if (part.type === "finish") {
+            const usage = (part as any).totalUsage
+            // AI SDK 6 provides totalTokens directly
+            return {
+                totalTokens: usage?.totalTokens ?? 0,
+                finishReason: (part as any).finishReason,
+            }
+        }
+        return undefined
+    }
+
+    // No fallback chain configured: preserve the original single-model path
+    if (candidates.length === 1) {
+        const attempt = await buildAttempt(clientOverrides)
+        if (!attempt) {
+            return Response.json(
+                {
+                    error: "The selected model does not support image input. Please use a vision-capable model or remove the image.",
+                },
+                { status: 400 },
+            )
+        }
+        return attempt.result.toUIMessageStreamResponse({
+            sendReasoning: true,
+            messageMetadata,
+        })
+    }
+
+    console.log(
+        `[Fallback Chain] ${candidates.length} candidates: ${candidates.map((c) => c.modelLabel).join(" -> ")}`,
+    )
+
+    const stream = createUIMessageStream({
+        execute: async ({ writer }) => {
+            const outcome = await runFallbackLoop({
+                candidates,
+                start: async (candidate) => {
+                    const attempt = await buildAttempt(candidate.overrides)
+                    if (!attempt) return null
+                    return attempt.result.toUIMessageStream({
+                        sendReasoning: true,
+                        messageMetadata,
+                    })
+                },
+                classify: (chunk: any) =>
+                    chunk.type === "start"
+                        ? "start"
+                        : chunk.type === "error"
+                          ? "error"
+                          : "content",
+                errorTextFromChunk: (chunk: any) =>
+                    chunk.errorText || "Model stream error",
+                write: (chunk) => writer.write(chunk as any),
+                writeError: (text) =>
+                    writer.write({ type: "error", errorText: text } as any),
+                isAborted: () => req.signal.aborted,
+            })
+            if (outcome.usedFallback) {
+                console.log(
+                    "[Fallback Chain] succeeded on a fallback candidate",
+                )
+            }
+        },
+        onError: (error) => {
+            console.error("Error in chat route:", error)
+            return sanitizeFallbackError(
+                error instanceof Error
+                    ? error.message
+                    : "An unexpected error occurred",
+            )
         },
     })
+    return createUIMessageStreamResponse({ stream })
 }
 
 // Helper to categorize errors and return appropriate response

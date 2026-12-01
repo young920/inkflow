@@ -81,6 +81,8 @@ export function toolNarrationKey(toolName: string): string | null {
             return "runningEdit"
         case "append_diagram":
             return "runningAppend"
+        case "add_diagram_page":
+            return "runningAddPage"
         case "get_diagram_type_guide":
             return "runningGuide"
         case "get_shape_library":
@@ -99,6 +101,8 @@ export function toolDisplayNameKey(toolName: string): string | null {
             return "editDiagram"
         case "append_diagram":
             return "appendDiagram"
+        case "add_diagram_page":
+            return "addDiagramPage"
         default:
             return null
     }

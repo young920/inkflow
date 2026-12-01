@@ -58,7 +58,8 @@
         "clickToEdit": "点击编辑",
         "editMessage": "编辑消息",
         "saveAndSubmit": "保存并提交",
-        "ExtractURL": "从 URL 提取"
+        "ExtractURL": "从 URL 提取",
+        "chooseStyle": "选择图表样式"
     },
     "examples": {
         "title": "用 AI 创建图表",
@@ -213,6 +214,7 @@
         "generateDiagram": "生成图表",
         "editDiagram": "编辑图表",
         "appendDiagram": "继续图表",
+        "addDiagramPage": "新增页面",
         "complete": "完成",
         "error": "错误",
         "truncated": "已截断",
@@ -220,6 +222,7 @@
         "runningDisplay": "正在生成图表…",
         "runningEdit": "正在编辑图表…",
         "runningAppend": "正在追加图表…",
+        "runningAddPage": "正在新建页面…",
         "runningGuide": "正在查阅图表设计指南…",
         "runningLibrary": "正在加载图形库…",
         "streamedChars": "已生成 {chars} 字符",
@@ -316,6 +319,10 @@
         "selectProvider": "选择一个提供商或添加新的",
         "configureMultiple": "配置多个 AI 提供商并轻松切换",
         "apiKeyStored": "API 密钥存储在您的浏览器本地",
+        "fallbackChain": "失败备用顺序",
+        "fallbackChainHint": "选中模型在开始回复前失败时，自动按顺序切换到下面的备用模型（最多 3 个）。",
+        "fallbackChainEmpty": "暂无备用模型，从下方选择添加。",
+        "fallbackAddPlaceholder": "添加备用模型…",
         "test": "测试",
         "validationError": "验证失败",
         "addModelFirst": "请先添加至少一个模型以进行验证",

@@ -4,6 +4,7 @@ import {
     Download,
     History,
     Image as ImageIcon,
+    LayoutGrid,
     Link,
     Send,
     Square,
@@ -19,12 +20,18 @@ import {
 } from "react"
 import { toast } from "sonner"
 import { ButtonWithTooltip } from "@/components/button-with-tooltip"
+import DiagramTypeGallery from "@/components/chat/diagram-type-gallery"
 import { ErrorToast } from "@/components/error-toast"
 import { HistoryDialog } from "@/components/history-dialog"
 import { ModelSelector } from "@/components/model-selector"
 import { SaveDialog } from "@/components/save-dialog"
 
 import { Button } from "@/components/ui/button"
+import {
+    Popover,
+    PopoverContent,
+    PopoverTrigger,
+} from "@/components/ui/popover"
 import { Textarea } from "@/components/ui/textarea"
 import { UrlInputDialog } from "@/components/url-input-dialog"
 import { useDiagram } from "@/contexts/diagram-context"
@@ -175,6 +182,8 @@ interface ChatInputProps {
     // Focus control props
     shouldFocus?: boolean
     onFocused?: () => void
+    // Style picker: replaces the whole input with the picked prompt template
+    onReplaceInput?: (text: string) => void
 }
 
 export const ChatInput = forwardRef<ChatInputRef, ChatInputProps>(
@@ -199,10 +208,12 @@ export const ChatInput = forwardRef<ChatInputRef, ChatInputProps>(
             showUnvalidatedModels = false,
             shouldFocus = false,
             onFocused,
+            onReplaceInput,
         },
         ref,
     ) {
         const dict = useDictionary()
+        const [stylePickerOpen, setStylePickerOpen] = useState(false)
         const {
             chartXML,
             diagramHistory,
@@ -484,6 +495,41 @@ export const ChatInput = forwardRef<ChatInputRef, ChatInputProps>(
 
                     <div className="flex items-center justify-end gap-1 px-3 py-2 border-t border-border/50">
                         <div className="flex items-center gap-1 overflow-x-hidden">
+                            <Popover
+                                open={stylePickerOpen}
+                                onOpenChange={setStylePickerOpen}
+                            >
+                                <PopoverTrigger asChild>
+                                    <ButtonWithTooltip
+                                        type="button"
+                                        variant="ghost"
+                                        size="sm"
+                                        data-testid="style-picker-button"
+                                        tooltipContent={dict.chat.chooseStyle}
+                                        className="h-8 w-8 p-0 text-muted-foreground hover:text-foreground"
+                                    >
+                                        <LayoutGrid className="h-4 w-4" />
+                                    </ButtonWithTooltip>
+                                </PopoverTrigger>
+                                <PopoverContent
+                                    align="start"
+                                    side="top"
+                                    className="w-[420px] max-h-[360px] overflow-y-auto p-3"
+                                    onOpenAutoFocus={(e) => e.preventDefault()}
+                                >
+                                    <DiagramTypeGallery
+                                        setInput={() => {}}
+                                        onPick={(prompt) => {
+                                            onReplaceInput?.(prompt)
+                                            setStylePickerOpen(false)
+                                            setTimeout(() => {
+                                                textareaRef.current?.focus()
+                                            }, 0)
+                                        }}
+                                    />
+                                </PopoverContent>
+                            </Popover>
+
                             <ButtonWithTooltip
                                 type="button"
                                 variant="ghost"

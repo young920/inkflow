@@ -370,6 +370,187 @@ export function wrapWithMxFile(xml: string): string {
     return `<mxfile><diagram name="Page-1" id="page-1"><mxGraphModel><root>${ROOT_CELLS}${content}</root></mxGraphModel></diagram></mxfile>`
 }
 
+// ============================================================================
+// Multi-page (mxfile) Support
+// ============================================================================
+
+/**
+ * Count the pages represented by diagram XML.
+ * An mxfile counts its <diagram> elements; bare mxGraphModel/mxCell content
+ * counts as one page; empty input counts as zero.
+ */
+export function countDiagramPages(xml: string): number {
+    if (!xml || !xml.trim()) return 0
+    if (xml.includes("<mxfile")) {
+        try {
+            const doc = new DOMParser().parseFromString(xml, "text/xml")
+            if (!doc.querySelector("parsererror")) {
+                const count = doc.querySelectorAll("diagram").length
+                if (count > 0) return count
+            }
+        } catch {
+            // fall through to regex counting
+        }
+        const matches = xml.match(/<diagram[\s>]/g)
+        return matches ? matches.length : 1
+    }
+    return 1
+}
+
+/** Split a multi-page mxfile into per-page content for validation. */
+function splitMxFilePages(
+    xml: string,
+): { name: string; content: string }[] | null {
+    if (!xml.includes("<mxfile")) return null
+    const pages: { name: string; content: string }[] = []
+    const pattern = /<diagram\b([^>]*)>([\s\S]*?)<\/diagram>/g
+    let match
+    while ((match = pattern.exec(xml)) !== null) {
+        const nameMatch = match[1].match(/\bname\s*=\s*["']([^"']*)["']/)
+        pages.push({
+            name: nameMatch?.[1] || `Page-${pages.length + 1}`,
+            content: match[2].trim(),
+        })
+    }
+    return pages.length > 1 ? pages : null
+}
+
+export interface AppendPageResult {
+    result: string
+    error: string | null
+}
+
+/**
+ * Append a new page to a draw.io mxfile.
+ *
+ * @param currentXml - Current canvas XML (mxfile, bare mxGraphModel, empty)
+ * @param pageName - Requested page name (deduped; defaults to Page-N)
+ * @param mxCells - Bare mxCell elements for the new page (display_diagram format)
+ * @returns Object with the updated multi-page mxfile, or an error message
+ */
+export function appendDiagramPage(
+    currentXml: string,
+    pageName: string,
+    mxCells: string,
+): AppendPageResult {
+    // Validate the incoming page content by normalizing it as a single page
+    const normalized = wrapWithMxFile(mxCells)
+    const validation = validateAndFixXml(normalized)
+    if (!validation.valid) {
+        return {
+            result: "",
+            error:
+                validation.error ||
+                "Invalid page XML: could not be validated. Provide bare mxCell elements (same format as display_diagram).",
+        }
+    }
+    const pageXml = validation.fixed || normalized
+
+    const parser = new DOMParser()
+    const pageDoc = parser.parseFromString(pageXml, "text/xml")
+    const pageError = pageDoc.querySelector("parsererror")
+    if (pageError) {
+        return { result: "", error: "Invalid page XML: parse error" }
+    }
+    const pageRoot = pageDoc.querySelector("mxGraphModel > root")
+    const hasContent = pageRoot
+        ? Array.from(pageRoot.childNodes).some(
+              (node) =>
+                  node.nodeType === node.ELEMENT_NODE &&
+                  (node as Element).tagName === "mxCell" &&
+                  (node as Element).getAttribute("id") !== "0" &&
+                  (node as Element).getAttribute("id") !== "1",
+          )
+        : false
+    if (!pageRoot || !hasContent) {
+        return {
+            result: "",
+            error: "Page XML contains no shapes. Provide bare mxCell elements (same format as display_diagram).",
+        }
+    }
+
+    // Normalize the current canvas XML into an mxfile
+    let base = currentXml?.trim() ? currentXml : ""
+    if (!base) {
+        base = wrapWithMxFile("")
+    } else if (!base.includes("<mxfile")) {
+        base = wrapWithMxFile(base)
+    }
+
+    const doc = parser.parseFromString(base, "text/xml")
+    if (doc.querySelector("parsererror")) {
+        return {
+            result: "",
+            error: "Current canvas XML is invalid and cannot be extended with a new page.",
+        }
+    }
+    const mxfileEl = doc.documentElement
+    if (!mxfileEl || mxfileEl.tagName !== "mxfile") {
+        return {
+            result: "",
+            error: "Current canvas XML is not an mxfile document.",
+        }
+    }
+
+    // Dedupe page names and ids against existing pages
+    const existingDiagrams = Array.from(doc.querySelectorAll("diagram"))
+    const existingNames = new Set(
+        existingDiagrams.map((d) =>
+            (d.getAttribute("name") || "").toLowerCase(),
+        ),
+    )
+    const existingIds = new Set(
+        existingDiagrams
+            .map((d) => d.getAttribute("id"))
+            .filter((id): id is string => !!id),
+    )
+
+    let name = (pageName || "").trim()
+    if (!name) name = `Page-${existingDiagrams.length + 1}`
+    if (existingNames.has(name.toLowerCase())) {
+        let n = 2
+        while (existingNames.has(`${name} ${n}`.toLowerCase())) n++
+        name = `${name} ${n}`
+    }
+
+    let idCounter = existingDiagrams.length + 1
+    let pageId = `page-${idCounter}`
+    while (existingIds.has(pageId)) {
+        idCounter++
+        pageId = `page-${idCounter}`
+    }
+
+    const newDiagram = doc.createElement("diagram")
+    newDiagram.setAttribute("name", name)
+    newDiagram.setAttribute("id", pageId)
+    const model = doc.createElement("mxGraphModel")
+    const root = doc.createElement("root")
+    const cell0 = doc.createElement("mxCell")
+    cell0.setAttribute("id", "0")
+    const cell1 = doc.createElement("mxCell")
+    cell1.setAttribute("id", "1")
+    cell1.setAttribute("parent", "0")
+    root.appendChild(cell0)
+    root.appendChild(cell1)
+    // Import page content, skipping the base cells that already exist
+    Array.from(pageRoot.childNodes).forEach((node) => {
+        if (node.nodeType !== node.ELEMENT_NODE) return
+        const el = node as Element
+        if (
+            el.tagName === "mxCell" &&
+            (el.getAttribute("id") === "0" || el.getAttribute("id") === "1")
+        ) {
+            return
+        }
+        root.appendChild(doc.importNode(node, true))
+    })
+    model.appendChild(root)
+    newDiagram.appendChild(model)
+    mxfileEl.appendChild(newDiagram)
+
+    return { result: new XMLSerializer().serializeToString(doc), error: null }
+}
+
 /**
  * Replace nodes in a Draw.io XML diagram
  * @param currentXML - The original Draw.io XML string
@@ -882,6 +1063,21 @@ export function validateMxCellStructure(xml: string): string | null {
         console.warn(
             `[validateMxCellStructure] XML size (${xml.length}) exceeds ${MAX_XML_SIZE} bytes, may cause performance issues`,
         )
+    }
+
+    // Multi-page mxfile: validate each page independently so the document-wide
+    // duplicate-id regex doesn't false-positive on per-page structural ids (0/1)
+    const pages = splitMxFilePages(xml)
+    if (pages) {
+        for (const page of pages) {
+            const pageError = validateMxCellStructure(
+                wrapWithMxFile(page.content),
+            )
+            if (pageError) {
+                return `Page "${page.name}": ${pageError}`
+            }
+        }
+        return null
     }
 
     // 0. First use DOM parser to catch syntax errors (most accurate)

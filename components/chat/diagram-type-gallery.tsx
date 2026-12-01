@@ -267,9 +267,12 @@ function TypeChip({
 
 export default function DiagramTypeGallery({
     setInput,
+    onPick,
     minimal = false,
 }: {
     setInput: (input: string) => void
+    /** Optional override: called with the picked prompt instead of setInput */
+    onPick?: (prompt: string) => void
     minimal?: boolean
 }) {
     const [expanded, setExpanded] = useState(!minimal)
@@ -334,7 +337,11 @@ export default function DiagramTypeGallery({
                                     label={t.label}
                                     prompt={t.prompt}
                                     onPick={(p) => {
-                                        setInput(p)
+                                        if (onPick) {
+                                            onPick(p)
+                                        } else {
+                                            setInput(p)
+                                        }
                                         setExpanded(false)
                                         setPreview(null)
                                     }}

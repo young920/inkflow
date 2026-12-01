@@ -8,6 +8,7 @@ import type { ExportFormat } from "@/components/save-dialog"
 import { getApiEndpoint } from "@/lib/base-path"
 import { applySketchStyle } from "@/lib/sketch-style"
 import {
+    countDiagramPages,
     extractDiagramXML,
     isRealDiagram,
     validateAndFixXml,
@@ -270,7 +271,18 @@ export function DiagramProvider({ children }: { children: React.ReactNode }) {
         }
 
         const extractedXML = extractDiagramXML(data.data)
-        setChartXML(extractedXML)
+        // R1 defense: SVG exports embed only the CURRENT page. If the canvas
+        // holds a multi-page mxfile and the export would shrink it to a single
+        // page, keep the multi-page chartXML instead of overwriting it.
+        const beforePages = countDiagramPages(chartXMLRef.current)
+        const afterPages = countDiagramPages(extractedXML)
+        if (beforePages > 1 && afterPages < beforePages) {
+            console.warn(
+                `[handleDiagramExport] Export embeds only ${afterPages} page(s) but canvas has ${beforePages}; keeping multi-page XML`,
+            )
+        } else {
+            setChartXML(extractedXML)
+        }
         setLatestSvg(data.data)
 
         // Only add to history if this was a user-initiated export

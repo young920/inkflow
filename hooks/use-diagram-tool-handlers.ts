@@ -7,7 +7,11 @@ import type {
 } from "@/components/chat/ValidationCard"
 import type { ValidationResult } from "@/lib/diagram-validator"
 import { formatValidationFeedback } from "@/lib/diagram-validator"
-import { isMxCellXmlComplete, wrapWithMxFile } from "@/lib/utils"
+import {
+    appendDiagramPage,
+    isMxCellXmlComplete,
+    wrapWithMxFile,
+} from "@/lib/utils"
 
 const DEBUG = process.env.NODE_ENV === "development"
 
@@ -55,6 +59,7 @@ interface UseDiagramToolHandlersParams {
     /** Excalidraw canvas mode: load a scene spec, returns error or null */
     onDisplayExcalidraw?: (
         sceneJson: string,
+        placement?: "replace" | "append",
     ) => string | null | Promise<string | null>
     /** Active canvas mode - guards draw.io tools from firing on Excalidraw */
     canvasMode?: "drawio" | "excalidraw"
@@ -158,6 +163,18 @@ export function useDiagramToolHandlers({
                 return
             }
             handleAppendDiagram(toolCall, addToolOutput)
+        } else if (toolCall.toolName === "add_diagram_page") {
+            if (canvasMode === "excalidraw") {
+                addToolOutput({
+                    tool: "add_diagram_page",
+                    toolCallId: toolCall.toolCallId,
+                    state: "output-error",
+                    errorText:
+                        "The canvas is in Excalidraw mode, which has no page concept. Use display_excalidraw with a placement of 'append' to add a separate diagram beside the existing content.",
+                })
+                return
+            }
+            handleAddDiagramPage(toolCall, addToolOutput)
         } else if (toolCall.toolName === "display_excalidraw") {
             await handleDisplayExcalidraw(toolCall, addToolOutput)
         }
@@ -189,9 +206,10 @@ export function useDiagramToolHandlers({
             })
             return
         }
-        const { elements, appState } = toolCall.input as {
+        const { elements, appState, placement } = toolCall.input as {
             elements: unknown[]
             appState?: { viewBackgroundColor?: string }
+            placement?: "replace" | "append"
         }
         if (!Array.isArray(elements) || elements.length === 0) {
             addToolOutput({
@@ -205,6 +223,7 @@ export function useDiagramToolHandlers({
         }
         const error = await onDisplayExcalidraw(
             JSON.stringify({ elements, appState }),
+            placement === "append" ? "append" : undefined,
         )
         if (error) {
             addToolOutput({
@@ -673,6 +692,63 @@ ${partialXmlRef.current.slice(-500)}
 \`\`\`
 
 Continue from EXACTLY where you stopped.`,
+            })
+        }
+    }
+
+    const handleAddDiagramPage = (
+        toolCall: ToolCall,
+        addToolOutput: AddToolOutputFn,
+    ) => {
+        const { page_name: pageName, xml } = toolCall.input as {
+            page_name: string
+            xml: string
+        }
+
+        if (!xml || !xml.trim()) {
+            addToolOutput({
+                tool: "add_diagram_page",
+                toolCallId: toolCall.toolCallId,
+                state: "output-error",
+                errorText:
+                    "xml is empty. Provide bare mxCell elements for the new page (same format as display_diagram).",
+            })
+            return
+        }
+
+        const currentXml = chartXMLRef.current || ""
+        const { result, error } = appendDiagramPage(currentXml, pageName, xml)
+
+        if (error) {
+            addToolOutput({
+                tool: "add_diagram_page",
+                toolCallId: toolCall.toolCallId,
+                state: "output-error",
+                errorText: `${error}
+
+Please fix the XML and call add_diagram_page again.
+
+Your failed XML:
+\`\`\`xml
+${xml.substring(0, 2000)}
+\`\`\``,
+            })
+            return
+        }
+
+        const validationError = onDisplayChart(result)
+        if (validationError) {
+            addToolOutput({
+                tool: "add_diagram_page",
+                toolCallId: toolCall.toolCallId,
+                state: "output-error",
+                errorText: `Page was assembled but validation failed on the multi-page document: ${validationError}`,
+            })
+        } else {
+            addToolOutput({
+                tool: "add_diagram_page",
+                toolCallId: toolCall.toolCallId,
+                output: `New page "${pageName}" added successfully. The canvas now has multiple pages — the new page is active.`,
             })
         }
     }

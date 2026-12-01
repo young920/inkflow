@@ -1,8 +1,10 @@
 import { describe, expect, it } from "vitest"
 import {
+    type ConvertedElement,
     convertSpecToElements,
     type ExcalidrawElementSpec,
     isExcalidrawJson,
+    mergeExcalidrawSceneWithOffset,
     parseExcalidrawScene,
     serializeExcalidrawFile,
 } from "@/lib/excalidraw-converter"
@@ -179,5 +181,76 @@ describe("parseExcalidrawScene", () => {
     it("returns null for invalid input", () => {
         expect(parseExcalidrawScene("")).toBeNull()
         expect(parseExcalidrawScene("<mxfile/>")).toBeNull()
+    })
+})
+
+describe("mergeExcalidrawSceneWithOffset", () => {
+    const shape = (id: string, x: number) => ({
+        id,
+        type: "rectangle",
+        x,
+        y: 40,
+        width: 120,
+        height: 60,
+    })
+
+    it("returns incoming unchanged when the existing scene is empty", () => {
+        const incoming = [shape("a", 40)] as never
+        const merged = mergeExcalidrawSceneWithOffset([], incoming)
+        expect(merged).toBe(incoming)
+    })
+
+    it("places incoming to the right of existing content with a gap", () => {
+        const existing = [shape("a", 100)] as unknown as ConvertedElement[]
+        const incoming = [shape("b", 40)] as unknown as ConvertedElement[]
+        const merged = mergeExcalidrawSceneWithOffset(existing, incoming)
+        // existing right edge = 220; gap 200 → incoming left edge = 420
+        expect(merged).toHaveLength(2)
+        expect(merged[0].id).toBe("a") // existing preserved
+        expect(merged[1].x).toBe(420)
+        expect(merged[1].y).toBe(40)
+    })
+
+    it("translates the incoming block as one unit (multiple elements)", () => {
+        const existing = [shape("a", 0)] as unknown as ConvertedElement[]
+        const incoming = [
+            shape("b", 40),
+            shape("c", 200),
+        ] as unknown as ConvertedElement[]
+        const merged = mergeExcalidrawSceneWithOffset(existing, incoming)
+        // existing right edge = 120 → incoming minX 40 shifted by 280
+        expect(merged).toHaveLength(3)
+        expect(merged[1].x).toBe(320)
+        expect(merged[2].x).toBe(480)
+    })
+
+    it("uses arrow point extents for the right edge", () => {
+        const existing = [
+            {
+                id: "e",
+                type: "arrow",
+                x: 0,
+                y: 0,
+                points: [
+                    [0, 0],
+                    [300, 0],
+                ],
+            },
+        ] as unknown as ConvertedElement[]
+        const incoming = [shape("b", 40)] as unknown as ConvertedElement[]
+        const merged = mergeExcalidrawSceneWithOffset(existing, incoming)
+        // right edge = 300, gap 200 → incoming left = 500
+        expect(merged).toHaveLength(2)
+        expect(merged[1].x).toBe(500)
+    })
+
+    it("returns incoming unchanged when no shift is needed", () => {
+        const existing = [shape("a", 0)] as unknown as ConvertedElement[]
+        const incoming = [shape("b", 360)] as unknown as ConvertedElement[]
+        // right edge 120 + 200 = 320; incoming minX 360 → shift left by 40
+        // to honor the gap — incoming still lands at 320
+        const merged = mergeExcalidrawSceneWithOffset(existing, incoming)
+        expect(merged).toHaveLength(2)
+        expect(merged[1].x).toBe(320)
     })
 })

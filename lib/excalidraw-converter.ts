@@ -272,3 +272,67 @@ export function parseExcalidrawScene(text: string): ConvertedElement[] | null {
         return null
     }
 }
+
+// ============================================================================
+// Append (side-by-side) merging
+// ============================================================================
+
+/** Horizontal gap between the existing scene and appended content. */
+export const EXCALIDRAW_APPEND_GAP = 200
+
+/**
+ * Bounding box of a set of elements. Arrows/lines store `points` as
+ * offsets relative to their (x, y) origin, so both shapes and freeform
+ * elements are covered by x/y/width/height plus points extents.
+ */
+function sceneBounds(
+    elements: ConvertedElement[],
+): { minX: number; maxX: number } | null {
+    let minX = Number.POSITIVE_INFINITY
+    let maxX = Number.NEGATIVE_INFINITY
+    for (const el of elements) {
+        if (typeof el.x !== "number") continue
+        const width = typeof el.width === "number" ? el.width : 0
+        let right = el.x + width
+        if (Array.isArray(el.points)) {
+            for (const p of el.points) {
+                if (
+                    Array.isArray(p) &&
+                    typeof p[0] === "number" &&
+                    typeof p[1] === "number"
+                ) {
+                    right = Math.max(right, el.x + p[0])
+                    minX = Math.min(minX, el.x + p[0])
+                }
+            }
+        }
+        minX = Math.min(minX, el.x)
+        maxX = Math.max(maxX, right)
+    }
+    return minX === Number.POSITIVE_INFINITY ? null : { minX, maxX }
+}
+
+/**
+ * Merge incoming elements to the right of the existing scene (Excalidraw
+ * has no page concept — appending side-by-side is the equivalent of a new
+ * page). Everything is translated horizontally as one block, which is safe
+ * for bound labels (absolute x) and arrow points (relative offsets).
+ * Returns the FULL merged scene (existing + offset incoming) so callers can
+ * pass the result straight to updateScene/restoreElements. Returns incoming
+ * unchanged when the existing scene is empty.
+ */
+export function mergeExcalidrawSceneWithOffset(
+    existing: ConvertedElement[],
+    incoming: ConvertedElement[],
+    gap = EXCALIDRAW_APPEND_GAP,
+): ConvertedElement[] {
+    const bounds = sceneBounds(existing)
+    const incomingBounds = sceneBounds(incoming)
+    if (!bounds || !incomingBounds) return incoming
+    const dx = bounds.maxX + gap - incomingBounds.minX
+    if (dx === 0) return [...existing, ...incoming]
+    return [
+        ...existing,
+        ...incoming.map((el) => ({ ...el, x: (el.x as number) + dx })),
+    ]
+}

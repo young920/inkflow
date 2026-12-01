@@ -55,6 +55,10 @@ export interface MultiModelConfig {
     providers: ProviderConfig[]
     selectedModelId?: string // Currently selected model's UUID
     showUnvalidatedModels?: boolean // Show models that haven't been validated
+    // Ordered fallback chain used when the selected model fails before its
+    // first response chunk. Entries are model config UUIDs or "server:..." ids.
+    // Max 3 entries; must not include selectedModelId.
+    fallbackModelIds?: string[]
 }
 
 // Flattened model for dropdown display

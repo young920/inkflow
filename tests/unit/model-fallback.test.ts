@@ -1,10 +1,8 @@
-import { APICallError } from "ai"
 import { describe, expect, it } from "vitest"
 import {
     buildFallbackEntries,
     entryToClientOverrides,
     type FallbackCandidate,
-    isRetryableError,
     MAX_FALLBACK_MODELS,
     parseFallbackChainHeader,
     runFallbackLoop,
@@ -186,49 +184,6 @@ describe("entryToClientOverrides", () => {
     })
 })
 
-describe("isRetryableError", () => {
-    function apiError(statusCode?: number): APICallError {
-        return new APICallError({
-            message: "api error",
-            url: "https://api.example.com/v1/chat",
-            requestBodyValues: undefined,
-            statusCode,
-            responseBody: undefined,
-        })
-    }
-
-    it("retries rate limits and server errors", () => {
-        expect(isRetryableError(apiError(429))).toBe(true)
-        expect(isRetryableError(apiError(500))).toBe(true)
-        expect(isRetryableError(apiError(503))).toBe(true)
-        expect(isRetryableError(apiError(408))).toBe(true)
-    })
-
-    it("does not retry client parameter errors", () => {
-        expect(isRetryableError(apiError(400))).toBe(false)
-        expect(isRetryableError(apiError(403))).toBe(false)
-        expect(isRetryableError(apiError(404))).toBe(false)
-    })
-
-    it("treats missing status as retryable", () => {
-        expect(isRetryableError(apiError(undefined))).toBe(true)
-    })
-
-    it("retries network failures and unknown-model errors", () => {
-        const netErr = new TypeError("fetch failed")
-        expect(isRetryableError(netErr)).toBe(true)
-        const noModel = Object.assign(new Error("no such model"), {
-            name: "NoSuchModelError",
-        })
-        expect(isRetryableError(noModel)).toBe(true)
-    })
-
-    it("does not retry arbitrary errors", () => {
-        expect(isRetryableError(new Error("something else"))).toBe(false)
-        expect(isRetryableError("string error")).toBe(false)
-    })
-})
-
 describe("sanitizeFallbackError", () => {
     it("masks key-like substrings", () => {
         expect(sanitizeFallbackError("bad key: sk-abcdefgh12345678")).toBe(
@@ -355,7 +310,7 @@ describe("runFallbackLoop", () => {
         expect(errors).toHaveLength(1)
     })
 
-    it("does not switch on non-retryable pre-content failure", async () => {
+    it("switches on any pre-content failure, 4xx included", async () => {
         const written: FakeChunk[] = []
         const errors: string[] = []
         let bStarted = false
@@ -364,13 +319,9 @@ describe("runFallbackLoop", () => {
                 [
                     "a",
                     async () => {
-                        throw new APICallError({
-                            message: "invalid request parameter",
-                            url: "https://api.example.com/v1/chat",
-                            requestBodyValues: undefined,
-                            statusCode: 400,
-                            responseBody: undefined,
-                        })
+                        throw new Error(
+                            "No available channel for model nonexistent-model-xyz under group lite (distributor)",
+                        )
                     },
                 ],
                 [
@@ -388,9 +339,15 @@ describe("runFallbackLoop", () => {
             ...opts,
             candidates: fakeCandidates(["a", "b"]),
         })
-        expect(result.outcome).toBe("all-failed")
-        expect(bStarted).toBe(false)
-        expect(errors).toHaveLength(1)
+        // Dead subscriptions / unknown models surface as 4xx-class errors —
+        // exactly the model-specific failures a fallback chain must cover.
+        expect(result.outcome).toBe("success")
+        expect(result.usedFallback).toBe(true)
+        expect(bStarted).toBe(true)
+        expect(
+            written.filter((c) => c.type === "content").map((c) => c.text),
+        ).toEqual(["x"])
+        expect(errors).toEqual([])
     })
 
     it("stops silently when aborted", async () => {
@@ -469,7 +426,7 @@ describe("runFallbackLoop", () => {
         expect(errors[0]).toContain("fetch failed")
     })
 
-    it("switches on retryable error chunk before content", async () => {
+    it("switches on error chunk before content", async () => {
         const written: FakeChunk[] = []
         const errors: string[] = []
         const opts = makeOpts(
@@ -479,7 +436,11 @@ describe("runFallbackLoop", () => {
                     async () =>
                         chunkStream([
                             { type: "start" },
-                            { type: "error", errorText: "503 unavailable" },
+                            {
+                                type: "error",
+                                errorText:
+                                    "No available channel for model glm-5.3 (distributor)",
+                            },
                         ]),
                 ],
                 [
@@ -500,5 +461,42 @@ describe("runFallbackLoop", () => {
         expect(
             written.filter((c) => c.type === "content").map((c) => c.text),
         ).toEqual(["from-b"])
+    })
+
+    it("does not switch on error chunk after content started", async () => {
+        const written: FakeChunk[] = []
+        const errors: string[] = []
+        const opts = makeOpts(
+            new Map([
+                [
+                    "a",
+                    async () =>
+                        chunkStream([
+                            { type: "start" },
+                            { type: "content", text: "partial" },
+                            {
+                                type: "error",
+                                errorText: "connection reset mid-stream",
+                            },
+                        ]),
+                ],
+                [
+                    "b",
+                    async () =>
+                        chunkStream([{ type: "content", text: "from-b" }]),
+                ],
+            ]),
+            written,
+            errors,
+        )
+        const result = await runFallbackLoop({
+            ...opts,
+            candidates: fakeCandidates(["a", "b"]),
+        })
+        expect(result.outcome).toBe("all-failed")
+        expect(errors).toEqual(["connection reset mid-stream"])
+        expect(
+            written.filter((c) => c.type === "content").map((c) => c.text),
+        ).toEqual(["partial"])
     })
 })

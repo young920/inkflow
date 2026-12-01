@@ -59,6 +59,49 @@ describe("convertSpecToElements", () => {
         expect(shape.boundElements).toEqual([{ id: label.id, type: "text" }])
     })
 
+    it("positions bound labels at measured-text size centered in the container", () => {
+        const out = convertSpecToElements([
+            {
+                type: "rectangle",
+                x: 100,
+                y: 100,
+                width: 160,
+                height: 60,
+                text: "First",
+            },
+        ])
+        const [shape, label] = out!
+        // Label carries measured text geometry — NOT the container box
+        // (copying the container box renders text at the top-left until
+        // the user double-clicks to edit).
+        expect(label.width).toBeCloseTo(5 * 0.6 * 16) // "First" ≈ 48
+        expect(label.height).toBeCloseTo(16 * 1.25) // 20
+        expect(label.x).toBeCloseTo(100 + (160 - 48) / 2)
+        expect(label.y).toBeCloseTo(100 + (60 - 20) / 2)
+        void shape
+    })
+
+    it("grows the container when the label is wider than the given box", () => {
+        const out = convertSpecToElements([
+            {
+                type: "rectangle",
+                x: 0,
+                y: 0,
+                width: 60,
+                height: 40,
+                text: "很长很长的中文标签",
+            },
+        ])
+        const [shape, label] = out!
+        expect(shape.width as number).toBeGreaterThanOrEqual(
+            label.width as number,
+        )
+        // Label stays horizontally centered inside the grown container
+        expect((label.x as number) + (label.width as number) / 2).toBeCloseTo(
+            (shape.x as number) + (shape.width as number) / 2,
+        )
+    })
+
     it("creates standalone text elements with CJK-aware width estimate", () => {
         const out = convertSpecToElements([
             { type: "text", x: 5, y: 5, text: "流程" },

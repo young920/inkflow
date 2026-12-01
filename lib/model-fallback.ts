@@ -1,11 +1,14 @@
 // Model fallback chain: pure helpers shared by the client (chain building,
 // header serialization) and the server route (header parsing, retry loop).
 //
-// Scope: the server only switches models when the selected model fails
-// BEFORE its first response chunk. Once any content chunk has been streamed
-// to the client, failures are surfaced transparently and no switch happens.
+// Scope: the server switches models when the selected model fails
+// BEFORE its first response chunk — any failure class qualifies (gateway
+// "no channel" 4xxs, dead subscriptions, rate limits, network errors —
+// all are model-specific and a different candidate can succeed, and the
+// candidate count is capped so the cost is bounded). Once any content chunk
+// has been streamed to the client, failures are surfaced transparently and
+// no switch happens.
 
-import { APICallError, LoadAPIKeyError } from "ai"
 import { findModelById, type MultiModelConfig } from "@/lib/types/model-config"
 
 // One fallback candidate: the aggregate of credentials the client would
@@ -160,30 +163,6 @@ export function entryToClientOverrides(
     }
 }
 
-/**
- * Whether a pre-first-chunk failure is worth retrying on the next candidate.
- * Retryable: rate limits (429), server errors (5xx), request timeouts (408),
- * wrong/missing API keys (LoadAPIKeyError), unknown model ids, and network
- * failures. Not retryable: 4xx parameter errors (bad request shape, blocked
- * input) — the same request will fail on the next model too.
- */
-export function isRetryableError(error: unknown): boolean {
-    if (LoadAPIKeyError.isInstance(error)) return true
-    if (APICallError.isInstance(error)) {
-        const status = error.statusCode
-        if (status === undefined) return true
-        if (status === 408 || status === 429) return true
-        return status >= 500
-    }
-    if (error instanceof Error) {
-        // Unknown model id (NoSuchModelError) and network failures
-        // (TypeError from fetch) are worth a different candidate.
-        if (error.name === "NoSuchModelError") return true
-        if (error.name === "TypeError") return true
-    }
-    return false
-}
-
 // Masks anything that looks like a key/token/secret assignment, mirroring
 // the sanitization in route.ts handleError, for error parts surfaced to UI.
 const SECRET_PATTERN =
@@ -230,9 +209,11 @@ export interface FallbackLoopResult {
 
 /**
  * Try each candidate in order. Retry rules:
- * - failure before any content chunk + retryable error → next candidate
+ * - failure before any content chunk (any error class) → next candidate
+ *   (model-specific failures — dead subscriptions, unknown models, rate
+ *   limits — are exactly what a fallback chain exists for; the candidate
+ *   list is capped, so the retry cost is bounded)
  * - failure after content started → error part, stop (no switching mid-stream)
- * - non-retryable error before content → error part, stop
  * - user abort → stop silently
  */
 export async function runFallbackLoop<TChunk>(
@@ -274,9 +255,7 @@ export async function runFallbackLoop<TChunk>(
                 error instanceof Error ? error.message : String(error),
             )
             // Thrown before iteration: treat as pre-content failure
-            const canRetry =
-                !contentStarted && !isLast && isRetryableError(error)
-            if (canRetry) {
+            if (!contentStarted && !isLast) {
                 console.warn(
                     `[fallback] ${candidate.modelLabel} failed before first chunk, trying next candidate:`,
                     failure,
@@ -289,11 +268,7 @@ export async function runFallbackLoop<TChunk>(
 
         if (failure !== null) {
             // Error chunk observed mid-stream
-            if (
-                contentStarted ||
-                isLast ||
-                !isRetryableErrorFromString(failure)
-            ) {
+            if (contentStarted || isLast) {
                 opts.writeError(failure)
                 return { outcome: "all-failed", usedFallback: false }
             }
@@ -311,13 +286,4 @@ export async function runFallbackLoop<TChunk>(
         "All models in the fallback chain failed. Please check your model configuration.",
     )
     return { outcome: "all-failed", usedFallback: false }
-}
-
-// Error chunks only carry a string message — no error class — so we cannot
-// run isRetryableError on them. Be conservative: only switch when the message
-// clearly indicates a transient provider failure.
-function isRetryableErrorFromString(message: string): boolean {
-    return /rate.?limit|timeout|temporarily|unavailable|overloaded|internal server|\b5\d{2}\b|\b429\b/i.test(
-        message,
-    )
 }

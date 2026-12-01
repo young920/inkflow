@@ -161,33 +161,61 @@ function convertSpec(
     }
 
     // Shape (rectangle / ellipse / diamond)
-    const width = spec.width ?? 160
-    const height = spec.height ?? 60
+    const fontSize = spec.fontSize || DEFAULT_FONT_SIZE
+    const text = spec.text || ""
+    // Measured text box (per-line width, lineHeight 1.25). This mirrors what
+    // Excalidraw computes in redrawTextBoundingBox — which otherwise only runs
+    // when the user double-clicks into the label to edit it.
+    const textLines = text.split("\n")
+    const textWidth = Math.max(
+        ...textLines.map((line) => estimateTextWidth(line, fontSize)),
+    )
+    const textHeight = textLines.length * fontSize * 1.25
+    const hasText = text.length > 0
+    // Container auto-grows to fit the label (same as Excalidraw when typing
+    // wider text into a shape); +20/+16 keeps the editor's inner padding.
+    const width = Math.max(
+        spec.width ?? 160,
+        hasText ? Math.ceil(textWidth) + 20 : 0,
+    )
+    const height = Math.max(
+        spec.height ?? 60,
+        hasText ? Math.ceil(textHeight) + 16 : 0,
+    )
     const shape = baseElement(id, spec.type, spec.x, spec.y, width, height, {
         strokeColor: spec.strokeColor || DEFAULT_STROKE,
         backgroundColor: spec.backgroundColor || DEFAULT_BACKGROUND,
         roundness: { type: 3 },
     })
 
-    if (!spec.text) return [shape]
+    if (!hasText) return [shape]
 
-    // Bound label: text element referencing the container
-    const fontSize = spec.fontSize || DEFAULT_FONT_SIZE
-    const text = spec.text
+    // Bound label: measured text geometry, centered inside the container.
+    // The renderer draws the label at its own x/y, so the label must NOT
+    // carry the container's box — that renders text at the container's
+    // top-left until the user double-clicks to edit (redrawTextBoundingBox).
     const textId = `${id}-label`
-    const label = baseElement(textId, "text", spec.x, spec.y, width, height, {
-        text,
-        fontSize,
-        fontFamily: HAND_DRAWN_FONT_FAMILY,
-        textColor: spec.textColor || DEFAULT_STROKE,
-        textAlign: "center",
-        verticalAlign: "middle",
-        containerId: id,
-        originalText: text,
-        lineHeight: 1.25,
-        baseline: fontSize,
-        strokeColor: spec.textColor || DEFAULT_STROKE,
-    })
+    const label = baseElement(
+        textId,
+        "text",
+        spec.x + (width - textWidth) / 2,
+        spec.y + (height - textHeight) / 2,
+        textWidth,
+        textHeight,
+        {
+            text,
+            fontSize,
+            fontFamily: HAND_DRAWN_FONT_FAMILY,
+            textColor: spec.textColor || DEFAULT_STROKE,
+            textAlign: "center",
+            verticalAlign: "middle",
+            containerId: id,
+            originalText: text,
+            lineHeight: 1.25,
+            baseline: fontSize,
+            strokeColor: spec.textColor || DEFAULT_STROKE,
+        },
+    )
     shape.boundElements = [{ id: textId, type: "text" }]
     return [shape, label]
 }

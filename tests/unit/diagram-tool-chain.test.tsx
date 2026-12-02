@@ -3,6 +3,7 @@ import { createRef } from "react"
 import { describe, expect, it, vi } from "vitest"
 import type { DiagramOperation } from "@/components/chat/types"
 import { useDiagramToolHandlers } from "@/hooks/use-diagram-tool-handlers"
+import type { ValidationResult } from "@/lib/validation-schema"
 
 /**
  * Tool-call chain coverage.
@@ -33,6 +34,13 @@ interface HarnessOptions {
     /** XML the canvas currently holds, for the edit_diagram fallback path. */
     currentXml?: string
     excalidrawError?: string | null
+    /** VLM validation wiring — defaults stay disabled so display stays synchronous. */
+    enableVlmValidation?: boolean
+    capture?: () => Promise<string | null>
+    validate?: (
+        imageData: string,
+        sessionId?: string,
+    ) => Promise<ValidationResult>
 }
 
 function setup(options: HarnessOptions = {}) {
@@ -41,6 +49,9 @@ function setup(options: HarnessOptions = {}) {
         displayError = null,
         currentXml = "<mxGraphModel><root></root></mxGraphModel>",
         excalidrawError = null,
+        enableVlmValidation = false,
+        capture,
+        validate,
     } = options
 
     const partialXmlRef = createRef<string>() as { current: string }
@@ -71,8 +82,11 @@ function setup(options: HarnessOptions = {}) {
             onDisplayExcalidraw,
             canvasMode,
             // VLM validation is a separate concern (it needs a live model) —
-            // leave it unconfigured so the display path stays synchronous.
-            enableVlmValidation: false,
+            // leave it unconfigured so the display path stays synchronous,
+            // unless a test opts in via capture/validate injection.
+            enableVlmValidation,
+            captureValidationPng: capture,
+            validateDiagram: validate,
         }),
     )
 
@@ -357,5 +371,104 @@ describe("display_excalidraw", () => {
         expect(h.last().state).toBe("output-error")
         expect(h.last().errorText).toContain('Unknown element type "blob"')
         expect(h.last().errorText).toContain("call display_excalidraw again")
+    })
+})
+
+describe("VLM validation (enabled)", () => {
+    const PNG = "data:image/png;base64,AAAA"
+    const settle = () => new Promise((resolve) => setTimeout(resolve, 120))
+
+    const invalid: ValidationResult = {
+        valid: false,
+        issues: [
+            {
+                type: "overlap",
+                severity: "critical",
+                description: "two boxes overlap",
+            },
+        ],
+        suggestions: [],
+    }
+
+    it("display_diagram defers its success output to the validation retry", async () => {
+        const h = setup({
+            enableVlmValidation: true,
+            capture: async () => PNG,
+            validate: async () => invalid,
+        })
+        await settle()
+        await h.call("display_diagram", { xml: COMPLETE_CELLS })
+
+        // Validation failed → only the retry error is emitted; the success
+        // output is withheld so the model regenerates first.
+        expect(h.outputs).toHaveLength(1)
+        expect(h.last().state).toBe("output-error")
+        expect(h.last().errorText).toContain("[Validation attempt 1/3]")
+    })
+
+    it("display_excalidraw runs the same validation loop on its canvas", async () => {
+        const capture = vi.fn(async () => PNG)
+        const validate = vi.fn(async () => invalid)
+        const h = setup({
+            canvasMode: "excalidraw",
+            enableVlmValidation: true,
+            capture,
+            validate,
+        })
+        await settle()
+        await h.call("display_excalidraw", {
+            elements: [
+                { type: "rectangle", x: 0, y: 0, width: 200, height: 100 },
+            ],
+        })
+
+        expect(capture).toHaveBeenCalledTimes(1)
+        expect(validate).toHaveBeenCalledWith(PNG, undefined)
+        expect(h.outputs).toHaveLength(1)
+        expect(h.last().tool).toBe("display_excalidraw")
+        expect(h.last().state).toBe("output-error")
+        expect(h.last().errorText).toContain("[Validation attempt 1/3]")
+    })
+
+    it("display_excalidraw emits success only after a clean validation", async () => {
+        const h = setup({
+            canvasMode: "excalidraw",
+            enableVlmValidation: true,
+            capture: async () => PNG,
+            validate: async () => ({
+                valid: true,
+                issues: [],
+                suggestions: [],
+            }),
+        })
+        await settle()
+        await h.call("display_excalidraw", {
+            elements: [
+                { type: "rectangle", x: 0, y: 0, width: 200, height: 100 },
+            ],
+        })
+
+        expect(h.outputs).toHaveLength(1)
+        expect(h.last().output).toBe("Excalidraw scene displayed successfully.")
+    })
+
+    it("display_excalidraw skips validation silently when the screenshot fails", async () => {
+        const h = setup({
+            canvasMode: "excalidraw",
+            enableVlmValidation: true,
+            capture: async () => null,
+            validate: async () => invalid,
+        })
+        await settle()
+        await h.call("display_excalidraw", {
+            elements: [
+                { type: "rectangle", x: 0, y: 0, width: 200, height: 100 },
+            ],
+        })
+
+        // Capture returned null (wrong canvas / empty scene) — success flows
+        // through untouched, validate is never called.
+        expect(h.last().output).toBe("Excalidraw scene displayed successfully.")
+        expect(h.outputs).toHaveLength(1)
     })
 })

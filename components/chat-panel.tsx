@@ -163,7 +163,8 @@ export default function ChatPanel({
         setGenerationPhase,
     } = useDiagram()
 
-    const { loadExcalidrawScene, getSceneJson, clearScene } = useExcalidraw()
+    const { loadExcalidrawScene, getSceneJson, clearScene, exportScenePng } =
+        useExcalidraw()
 
     const dict = useDictionary()
     const router = useRouter()
@@ -377,6 +378,12 @@ export default function ChatPanel({
     // VLM validation hook using AI SDK's useObject
     const { validateWithFallback } = useValidateDiagram()
 
+    // Mode-aware screenshot capture: read canvasMode at call time (not via
+    // useCallback) so handleToolCall never sees a stale mode. A capture on
+    // the wrong canvas resolves to null, so validation safely skips.
+    const captureValidationPngForCanvas = async (): Promise<string | null> =>
+        canvasMode === "excalidraw" ? exportScenePng() : captureValidationPng()
+
     // Diagram tool handlers (display_diagram, edit_diagram, append_diagram, display_excalidraw)
     const { handleToolCall } = useDiagramToolHandlers({
         partialXmlRef,
@@ -387,9 +394,9 @@ export default function ChatPanel({
         onExport,
         onDisplayExcalidraw: loadExcalidrawScene,
         canvasMode,
-        captureValidationPng,
+        captureValidationPng: captureValidationPngForCanvas,
         validateDiagram: validateWithFallback,
-        enableVlmValidation: vlmValidationEnabled && canvasMode === "drawio",
+        enableVlmValidation: vlmValidationEnabled,
         sessionId,
         onValidationStateChange: handleValidationStateChange,
     })

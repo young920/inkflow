@@ -35,6 +35,12 @@ interface ExcalidrawContextType {
     clearScene: () => void
     /** Serialize current scene to .excalidraw file JSON */
     getSceneJson: () => string
+    /**
+     * Export the live scene to a PNG data URL (VLM screenshot validation).
+     * Returns null when the canvas is not mounted, the scene is empty, or
+     * the export fails/times out — never throws.
+     */
+    exportScenePng: () => Promise<string | null>
     /** Register the imperative Excalidraw API instance */
     registerApi: (api: ExcalidrawImperativeAPI | null) => void
     /** true once the Excalidraw instance is ready */
@@ -133,6 +139,48 @@ export function ExcalidrawProvider({
         return serializeExcalidrawFile(elementsRef.current)
     }, [])
 
+    // Mirrors draw.io's captureValidationPng (diagram-context): best-effort
+    // PNG snapshot for VLM validation. All failure paths resolve to null.
+    const exportScenePng = useCallback(async (): Promise<string | null> => {
+        const api = apiRef.current
+        if (!api || elementsRef.current.length === 0) {
+            return null
+        }
+        try {
+            const { exportToBlob } = await import("@excalidraw/excalidraw")
+            const blob = await Promise.race([
+                exportToBlob({
+                    // Live scene is authoritative (elementsRef may lag edits)
+                    elements: api.getSceneElements(),
+                    // Force light-mode export: a dark canvas would export a
+                    // near-black image the VLM would misjudge.
+                    appState: {
+                        exportWithDarkMode: false,
+                        exportBackground: true,
+                        viewBackgroundColor: "#ffffff",
+                    },
+                    files: api.getFiles(),
+                    exportPadding: 16,
+                }),
+                new Promise<null>((resolve) =>
+                    setTimeout(() => resolve(null), 5000),
+                ),
+            ])
+            if (!blob) {
+                return null
+            }
+            const dataUrl = await new Promise<string>((resolve, reject) => {
+                const reader = new FileReader()
+                reader.onload = () => resolve(String(reader.result))
+                reader.onerror = () => reject(reader.error)
+                reader.readAsDataURL(blob)
+            })
+            return dataUrl.startsWith("data:image/png") ? dataUrl : null
+        } catch {
+            return null
+        }
+    }, [])
+
     const registerApi = useCallback((api: ExcalidrawImperativeAPI | null) => {
         apiRef.current = api
         setIsReady(!!api)
@@ -168,6 +216,7 @@ export function ExcalidrawProvider({
                 applyElements,
                 clearScene,
                 getSceneJson,
+                exportScenePng,
                 registerApi,
                 isReady,
             }}

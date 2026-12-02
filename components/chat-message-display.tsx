@@ -928,9 +928,11 @@ export function ChatMessageDisplay({
                                                             .parts[0] as ToolPartLike
                                                         const toolCallId =
                                                             toolPart.toolCallId
-                                                        const isDisplayDiagram =
+                                                        const isDisplayTool =
                                                             toolPart.type ===
-                                                            "tool-display_diagram"
+                                                                "tool-display_diagram" ||
+                                                            toolPart.type ===
+                                                                "tool-display_excalidraw"
                                                         const validationState =
                                                             validationStates[
                                                                 toolCallId
@@ -961,8 +963,8 @@ export function ChatMessageDisplay({
                                                                     }
                                                                     dict={dict}
                                                                 />
-                                                                {/* Show validation card for display_diagram tools */}
-                                                                {isDisplayDiagram &&
+                                                                {/* Show validation card for display tools (draw.io + Excalidraw) */}
+                                                                {isDisplayTool &&
                                                                     validationState && (
                                                                         <ValidationCard
                                                                             state={

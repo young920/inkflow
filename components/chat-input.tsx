@@ -1,6 +1,7 @@
 "use client"
 
 import {
+    BookOpen,
     Download,
     History,
     Image as ImageIcon,
@@ -21,6 +22,7 @@ import {
 import { toast } from "sonner"
 import { ButtonWithTooltip } from "@/components/button-with-tooltip"
 import DiagramTypeGallery from "@/components/chat/diagram-type-gallery"
+import { PromptLibraryDialog } from "@/components/chat/prompt-library-dialog"
 import { ErrorToast } from "@/components/error-toast"
 import { HistoryDialog } from "@/components/history-dialog"
 import { ModelSelector } from "@/components/model-selector"
@@ -247,6 +249,7 @@ export const ChatInput = forwardRef<ChatInputRef, ChatInputProps>(
 
         const [showHistory, setShowHistory] = useState(false)
         const [showUrlDialog, setShowUrlDialog] = useState(false)
+        const [showPromptLibrary, setShowPromptLibrary] = useState(false)
         const [isExtractingUrl, setIsExtractingUrl] = useState(false)
         const [sendShortcut, setSendShortcut] = useState("ctrl-enter")
         // Allow retry when there's an error (even if status is still "streaming" or "submitted")
@@ -534,6 +537,19 @@ export const ChatInput = forwardRef<ChatInputRef, ChatInputProps>(
                                 type="button"
                                 variant="ghost"
                                 size="sm"
+                                data-testid="prompt-library-button"
+                                onClick={() => setShowPromptLibrary(true)}
+                                disabled={isDisabled}
+                                tooltipContent="提示词库 Prompts"
+                                className="h-8 w-8 p-0 text-muted-foreground hover:text-foreground"
+                            >
+                                <BookOpen className="h-4 w-4" />
+                            </ButtonWithTooltip>
+
+                            <ButtonWithTooltip
+                                type="button"
+                                variant="ghost"
+                                size="sm"
                                 onClick={() => setShowHistory(true)}
                                 disabled={
                                     isDisabled || diagramHistory.length === 0
@@ -656,6 +672,17 @@ export const ChatInput = forwardRef<ChatInputRef, ChatInputProps>(
                         isExtracting={isExtractingUrl}
                     />
                 )}
+                <PromptLibraryDialog
+                    open={showPromptLibrary}
+                    onOpenChange={setShowPromptLibrary}
+                    onPick={(prompt) => {
+                        onReplaceInput?.(prompt)
+                        setShowPromptLibrary(false)
+                        setTimeout(() => {
+                            textareaRef.current?.focus()
+                        }, 0)
+                    }}
+                />
             </form>
         )
     },

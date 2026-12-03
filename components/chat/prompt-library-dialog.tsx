@@ -48,6 +48,11 @@ export function PromptLibraryDialog({
                     </DialogDescription>
                 </DialogHeader>
                 <div className="max-h-[60vh] overflow-y-auto flex flex-col gap-2 -mx-1 px-1 pb-1">
+                    <p className="text-[11px] text-muted-foreground leading-relaxed rounded-md bg-muted/40 px-2 py-1.5">
+                        想指定其他专业图表？在提示词里直接写英文类型名（如
+                        service-blueprint、wardley、journey、quadrant），AI
+                        会自动加载对应的内置布局指南。共 52 种。
+                    </p>
                     {PROMPT_LIBRARY.map((entry) => (
                         <button
                             key={entry.id}

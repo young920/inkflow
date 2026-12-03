@@ -16,6 +16,9 @@ import { PROMPT_LIBRARY } from "@/components/chat/prompt-library-data"
 const REQUIRED_MARKERS = [
     /逐张|画一张|梳理成/,
     /节点数|分支数|级分支|任务总数|状态数|消息总数|原因总数/,
+    // Every prompt must reference at least one type id from the system-prompt
+    // catalog — the id is what makes the model load that type's layout guide.
+    /flowchart|sequence|swimlane|state\b|org-chart|gantt|fishbone|layers|data-flow|\btree\b/,
 ]
 
 describe("PROMPT_LIBRARY data", () => {

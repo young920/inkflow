@@ -30,6 +30,21 @@ export interface PromptLibraryEntry {
 
 export const PROMPT_LIBRARY: PromptLibraryEntry[] = [
     {
+        id: "ai-pick-types",
+        name: "AI 自选 3 种图表 AI Picks 3 Diagrams",
+        description:
+            "不确定该画什么图时使用。AI 先推荐 3 种最适合文档的图表类型并说明理由，然后逐张画出来。",
+        prompt: `请分析这份文档，从内置专业图表类型中推荐 3 种最适合呈现其内容的：
+1. 先列出每种类型 + 一句话理由（它回答文档中的哪个问题），可参考类型如
+   flowchart / sequence / journey / quadrant / er / service-blueprint / wardley
+2. 然后逐张画出来，每画完一张等验证通过再画下一张
+
+【约束】
+- 每张图节点数 ≤ 15，超过就拆分
+- 关键内容用强调色突出
+- 中文标注，术语与文档一致`,
+    },
+    {
         id: "req-full-analysis",
         name: "需求文档全套分析 Full Requirement Analysis",
         description:
@@ -51,21 +66,6 @@ export const PROMPT_LIBRARY: PromptLibraryEntry[] = [
 【先分析再画】
 动手前先用 3-5 句话说明：你从文档中提取了哪些核心实体和流程、
 每张图各自回答什么问题。然后开始画第 1 张。`,
-    },
-    {
-        id: "ai-pick-types",
-        name: "AI 自选 3 种图表 AI Picks 3 Diagrams",
-        description:
-            "不确定该画什么图时使用。AI 先推荐 3 种最适合文档的图表类型并说明理由，然后逐张画出来。",
-        prompt: `请分析这份文档，从内置专业图表类型中推荐 3 种最适合呈现其内容的：
-1. 先列出每种类型 + 一句话理由（它回答文档中的哪个问题），可参考类型如
-   flowchart / sequence / journey / quadrant / er / service-blueprint / wardley
-2. 然后逐张画出来，每画完一张等验证通过再画下一张
-
-【约束】
-- 每张图节点数 ≤ 15，超过就拆分
-- 关键内容用强调色突出
-- 中文标注，术语与文档一致`,
     },
     {
         id: "quick-flowchart",

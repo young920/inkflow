@@ -884,37 +884,6 @@ export function ChatMessageDisplay({
                                                 startIndex: number
                                             }[] = []
 
-                                            // A freshly submitted assistant
-                                            // message has no parts yet, so
-                                            // groups would be empty and the
-                                            // message would render nothing.
-                                            // Show the thinking line in the
-                                            // chat area too — the canvas pill
-                                            // alone is too easy to miss.
-                                            const isStreamTail =
-                                                message.role === "assistant" &&
-                                                (status === "streaming" ||
-                                                    status === "submitted")
-                                            if (
-                                                isStreamTail &&
-                                                groups.length === 0
-                                            ) {
-                                                return (
-                                                    <div
-                                                        key={`${message.id}-phase-thinking`}
-                                                        className="flex items-center gap-2 text-xs text-muted-foreground"
-                                                    >
-                                                        <div className="h-3 w-3 border-2 border-primary border-t-transparent rounded-full animate-spin" />
-                                                        <span>
-                                                            {
-                                                                dict.canvas
-                                                                    .aiThinking
-                                                            }
-                                                        </span>
-                                                    </div>
-                                                )
-                                            }
-
                                             parts.forEach((part, index) => {
                                                 const isToolPart =
                                                     part.type?.startsWith(
@@ -951,6 +920,42 @@ export function ChatMessageDisplay({
                                                     }
                                                 }
                                             })
+
+                                            // A freshly submitted assistant
+                                            // message has no parts yet, so
+                                            // groups would be empty and the
+                                            // message would render nothing.
+                                            // Show the thinking line in the
+                                            // chat area too — the canvas pill
+                                            // alone is too easy to miss.
+                                            // NOTE: this check must run AFTER
+                                            // groups are built — placing it
+                                            // before collapsed every assistant
+                                            // message into a thinking row for
+                                            // the whole duration of a stream.
+                                            const isStreamTail =
+                                                message.role === "assistant" &&
+                                                (status === "streaming" ||
+                                                    status === "submitted")
+                                            if (
+                                                isStreamTail &&
+                                                groups.length === 0
+                                            ) {
+                                                return (
+                                                    <div
+                                                        key={`${message.id}-phase-thinking`}
+                                                        className="flex items-center gap-2 text-xs text-muted-foreground"
+                                                    >
+                                                        <div className="h-3 w-3 border-2 border-primary border-t-transparent rounded-full animate-spin" />
+                                                        <span>
+                                                            {
+                                                                dict.canvas
+                                                                    .aiThinking
+                                                            }
+                                                        </span>
+                                                    </div>
+                                                )
+                                            }
 
                                             return groups.map(
                                                 (group, groupIndex) => {

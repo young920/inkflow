@@ -316,8 +316,7 @@ test.describe("Excalidraw canvas never gets a false completion", () => {
  * watches the diagram being drawn instead of staring at a dead page.
  * Uses a real chunked HTTP server because route.fulfill() buffers the
  * whole body and cannot exercise mid-stream timing.
- */
-test.describe("Canvas draws in real time while the tool input streams", () => {
+ */ test.describe("Canvas draws in real time while the tool input streams", () => {
     const CELL_A =
         '<mxCell id="prog-cell-a" value="A" style="rounded=1" vertex="1" parent="1"><mxGeometry x="40" y="40" width="80" height="40" as="geometry"/></mxCell>'
     const CELL_B =
@@ -412,13 +411,17 @@ test.describe("Canvas draws in real time while the tool input streams", () => {
 
         await sendMessage(page, "Draw two boxes")
 
-        // Phase 1: waiting for the first byte — both the canvas pill and the
-        // chat area narrate it (the chat must not go silent)
+        // Phase 1: waiting for the first byte — the canvas pill narrates it,
+        // and the chat shows feedback too: the thinking row before the tool
+        // call starts, the streaming tool card itself once it has (both are
+        // valid narration; silence is the only failure)
         await expect(
-            page.locator("#drawio-panel").getByText("AI is thinking"),
+            page
+                .locator("#drawio-panel")
+                .getByText(/AI is thinking|Drawing on the canvas/),
         ).toBeVisible({ timeout: 3000 })
         await expect(
-            page.locator("#chat-panel").getByText("AI is thinking"),
+            page.locator('#chat-panel [data-tool-call-id="c1"]'),
         ).toBeVisible({ timeout: 3000 })
 
         // Phase 2: cell A is on the canvas while the stream is still open
@@ -452,5 +455,122 @@ test.describe("Canvas draws in real time while the tool input streams", () => {
             .toBe(true)
         await expect(page.locator("text=Drawing on the canvas")).toHaveCount(0)
         await expect(page.locator("text=AI is thinking")).toHaveCount(0)
+    })
+})
+
+/**
+ * Regression: while any turn is streaming, every COMPLETED assistant
+ * message must keep its rendered content. A thinking row placed before
+ * the groups were built collapsed all assistant messages into "AI is
+ * thinking" for the whole duration of a stream, wiping the conversation
+ * flow the user had already seen.
+ */
+test.describe("Streaming never erases completed messages", () => {
+    let server: Server
+    let serverUrl: string
+
+    test.beforeAll(async () => {
+        server = createServer((req, res) => {
+            const cors = {
+                "Access-Control-Allow-Origin": "*",
+                "Access-Control-Allow-Methods": "POST, OPTIONS",
+                "Access-Control-Allow-Headers": "*",
+            }
+            if (req.method === "OPTIONS") {
+                res.writeHead(204, cors)
+                res.end()
+                return
+            }
+            res.writeHead(200, {
+                ...cors,
+                "Content-Type": "text/event-stream",
+                "Cache-Control": "no-cache",
+            })
+            const send = (event: Record<string, unknown>) =>
+                res.write(`data: ${JSON.stringify(event)}\n\n`)
+
+            let requestCount = 0
+            req.on("data", () => {})
+            req.on("end", () => {
+                requestCount++
+                if (requestCount === 1) {
+                    // First turn: a complete, quickly finishing exchange
+                    send({ type: "start", messageId: "m1" })
+                    send({ type: "text-start", id: "t1" })
+                    send({
+                        type: "text-delta",
+                        id: "t1",
+                        delta: "first answer",
+                    })
+                    send({ type: "text-end", id: "t1" })
+                    send({
+                        type: "tool-input-start",
+                        toolCallId: "c1",
+                        toolName: "display_diagram",
+                    })
+                    send({
+                        type: "tool-input-available",
+                        toolCallId: "c1",
+                        toolName: "display_diagram",
+                        input: { xml: CAT_DIAGRAM_XML },
+                    })
+                    send({
+                        type: "tool-output-available",
+                        toolCallId: "c1",
+                        output: "Successfully displayed the diagram.",
+                    })
+                    send({ type: "finish" })
+                    res.write("data: [DONE]\n\n")
+                    res.end()
+                } else {
+                    // Second turn: hold the stream open so the previous
+                    // message renders alongside an active stream
+                    send({ type: "start", messageId: "m2" })
+                    const finish = () => {
+                        send({ type: "text-start", id: "t2" })
+                        send({ type: "text-delta", id: "t2", delta: "second" })
+                        send({ type: "text-end", id: "t2" })
+                        send({ type: "finish" })
+                        res.write("data: [DONE]\n\n")
+                        res.end()
+                    }
+                    setTimeout(finish, 6000)
+                }
+            })
+        })
+        await new Promise<void>((resolve) =>
+            server.listen(0, "127.0.0.1", resolve),
+        )
+        const { port } = server.address() as AddressInfo
+        serverUrl = `http://127.0.0.1:${port}/api/chat`
+    })
+
+    test.afterAll(async () => {
+        await new Promise((resolve) => server.close(resolve))
+    })
+
+    test("first turn's content stays visible while the second turn streams", async ({
+        page,
+    }) => {
+        await page.route("**/api/chat", async (route) => {
+            await route.continue({ url: serverUrl })
+        })
+        await page.goto("/", { waitUntil: "networkidle" })
+        await getIframe(page).waitFor({ state: "visible", timeout: 30000 })
+
+        await sendMessage(page, "Draw a cat")
+        await waitForComplete(page)
+        await expect(
+            page.locator('[data-tool-call-id="c1"] >> text="Complete"'),
+        ).toBeVisible({ timeout: 10000 })
+
+        // While turn 2 is still streaming, turn 1 must keep its content
+        await sendMessage(page, "Draw another one")
+        await expect(
+            page.locator('[data-tool-call-id="c1"] >> text="Complete"'),
+        ).toBeVisible({ timeout: 5000 })
+        await expect(page.getByText("first answer")).toBeVisible()
+
+        await waitForComplete(page)
     })
 })

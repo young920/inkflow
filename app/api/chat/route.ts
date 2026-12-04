@@ -668,9 +668,17 @@ IMPORTANT: The "Current diagram XML" is the SINGLE SOURCE OF TRUTH for what's on
                 }
             },
             tools: {
-                // Client-side tool that will be executed on the client
-                display_diagram: {
-                    description: `Display a diagram on draw.io. Pass ONLY the mxCell elements - wrapper tags and root cells are added automatically.
+                // Draw.io-only tools are declared ONLY in drawio mode. The
+                // one-sided conditional on display_excalidraw below was not
+                // enough: in Excalidraw mode the model still saw every
+                // display_diagram-style tool and kept picking it (5×
+                // output-error in a row) despite explicit error feedback
+                // telling it to use display_excalidraw. Not offering the
+                // wrong tools at all removes the wrong choice entirely.
+                ...(canvasMode === "drawio" && {
+                    // Client-side tool that will be executed on the client
+                    display_diagram: {
+                        description: `Display a diagram on draw.io. Pass ONLY the mxCell elements - wrapper tags and root cells are added automatically.
 
 VALIDATION RULES (XML will be rejected if violated):
 1. Generate ONLY mxCell elements - NO wrapper tags (<mxfile>, <mxGraphModel>, <root>)
@@ -701,14 +709,16 @@ Notes:
 - For AWS diagrams, use **AWS 2025 icons**.
 - For animated connectors, add "flowAnimation=1" to edge style.
 `,
-                    inputSchema: z.object({
-                        xml: z
-                            .string()
-                            .describe("XML string to be displayed on draw.io"),
-                    }),
-                },
-                edit_diagram: {
-                    description: `Edit the current diagram by ID-based operations (update/add/delete cells).
+                        inputSchema: z.object({
+                            xml: z
+                                .string()
+                                .describe(
+                                    "XML string to be displayed on draw.io",
+                                ),
+                        }),
+                    },
+                    edit_diagram: {
+                        description: `Edit the current diagram by ID-based operations (update/add/delete cells).
 
 Operations:
 - update: Replace an existing cell by its id. Provide cell_id and complete new_xml.
@@ -724,33 +734,33 @@ Example - Add a rectangle:
 
 Example - Delete container (children & edges auto-deleted):
 {"operations": [{"operation": "delete", "cell_id": "2"}]}`,
-                    inputSchema: z.object({
-                        operations: z
-                            .array(
-                                z.object({
-                                    operation: z
-                                        .enum(["update", "add", "delete"])
-                                        .describe(
-                                            "Operation to perform: add, update, or delete",
-                                        ),
-                                    cell_id: z
-                                        .string()
-                                        .describe(
-                                            "The id of the mxCell. Must match the id attribute in new_xml.",
-                                        ),
-                                    new_xml: z
-                                        .string()
-                                        .optional()
-                                        .describe(
-                                            "Complete mxCell XML element (required for update/add)",
-                                        ),
-                                }),
-                            )
-                            .describe("Array of operations to apply"),
-                    }),
-                },
-                append_diagram: {
-                    description: `Continue generating diagram XML when previous display_diagram output was truncated due to length limits.
+                        inputSchema: z.object({
+                            operations: z
+                                .array(
+                                    z.object({
+                                        operation: z
+                                            .enum(["update", "add", "delete"])
+                                            .describe(
+                                                "Operation to perform: add, update, or delete",
+                                            ),
+                                        cell_id: z
+                                            .string()
+                                            .describe(
+                                                "The id of the mxCell. Must match the id attribute in new_xml.",
+                                            ),
+                                        new_xml: z
+                                            .string()
+                                            .optional()
+                                            .describe(
+                                                "Complete mxCell XML element (required for update/add)",
+                                            ),
+                                    }),
+                                )
+                                .describe("Array of operations to apply"),
+                        }),
+                    },
+                    append_diagram: {
+                        description: `Continue generating diagram XML when previous display_diagram output was truncated due to length limits.
 
 WHEN TO USE: Only call this tool after display_diagram was truncated (you'll see an error message about truncation).
 
@@ -761,16 +771,16 @@ CRITICAL INSTRUCTIONS:
 4. If still truncated, call append_diagram again with the next fragment
 
 Example: If previous output ended with '<mxCell id="x" style="rounded=1', continue with ';" vertex="1">...' and complete the remaining elements.`,
-                    inputSchema: z.object({
-                        xml: z
-                            .string()
-                            .describe(
-                                "Continuation XML fragment to append (NO wrapper tags)",
-                            ),
-                    }),
-                },
-                add_diagram_page: {
-                    description: `Add a NEW PAGE to the draw.io canvas (multi-diagram support).
+                        inputSchema: z.object({
+                            xml: z
+                                .string()
+                                .describe(
+                                    "Continuation XML fragment to append (NO wrapper tags)",
+                                ),
+                        }),
+                    },
+                    add_diagram_page: {
+                        description: `Add a NEW PAGE to the draw.io canvas (multi-diagram support).
 
 WHEN TO USE: The user explicitly wants a new page/sheet for a separate diagram (e.g. "draw a new page", "put this on page 2", "open a new sheet"). For adding shapes to the CURRENT page use display_diagram or edit_diagram instead.
 
@@ -779,21 +789,21 @@ RULES:
 2. Start coordinates from (40, 40) on the new page — each page is independent
 3. A descriptive page_name is recommended (e.g. "System Architecture"); duplicates are auto-renamed
 4. Each page must be a complete standalone diagram (include labels and connectors)`,
-                    inputSchema: z.object({
-                        page_name: z
-                            .string()
-                            .describe(
-                                'Name for the new page, e.g. "System Architecture"',
-                            ),
-                        xml: z
-                            .string()
-                            .describe(
-                                "Bare mxCell elements for the new page (same format as display_diagram, NO wrapper tags)",
-                            ),
-                    }),
-                },
-                get_shape_library: {
-                    description: `Get draw.io shape/icon library documentation with style syntax and shape names.
+                        inputSchema: z.object({
+                            page_name: z
+                                .string()
+                                .describe(
+                                    'Name for the new page, e.g. "System Architecture"',
+                                ),
+                            xml: z
+                                .string()
+                                .describe(
+                                    "Bare mxCell elements for the new page (same format as display_diagram, NO wrapper tags)",
+                                ),
+                        }),
+                    },
+                    get_shape_library: {
+                        description: `Get draw.io shape/icon library documentation with style syntax and shape names.
 
 Available libraries:
 - Cloud: aws4, azure2, gcp2, alibaba_cloud, openstack, salesforce
@@ -806,40 +816,41 @@ Available libraries:
 - Icons: webicons
 
 Call this tool to get shape names and usage syntax for a specific library.`,
-                    inputSchema: z.object({
-                        library: z
-                            .string()
-                            .describe(
-                                "Library name (e.g., 'aws4', 'kubernetes', 'flowchart')",
-                            ),
-                    }),
-                    execute: async ({ library }) => {
-                        // Sanitize input - prevent path traversal attacks
-                        const sanitizedLibrary = library
-                            .toLowerCase()
-                            .replace(/[^a-z0-9_-]/g, "")
+                        inputSchema: z.object({
+                            library: z
+                                .string()
+                                .describe(
+                                    "Library name (e.g., 'aws4', 'kubernetes', 'flowchart')",
+                                ),
+                        }),
+                        execute: async ({ library }) => {
+                            // Sanitize input - prevent path traversal attacks
+                            const sanitizedLibrary = library
+                                .toLowerCase()
+                                .replace(/[^a-z0-9_-]/g, "")
 
-                        if (sanitizedLibrary !== library.toLowerCase()) {
-                            return `Invalid library name "${library}". Use only letters, numbers, underscores, and hyphens.`
-                        }
-
-                        try {
-                            const res = await fetch(
-                                `${docsBaseUrl}/shape-libraries/${sanitizedLibrary}.md`,
-                            )
-                            if (!res.ok) {
-                                return `Library "${library}" not found. Available: aws4, azure2, gcp2, alibaba_cloud, cisco19, kubernetes, network, bpmn, flowchart, basic, arrows2, vvd, salesforce, citrix, sap, mscae, atlassian, fluidpower, electrical, pid, cabinets, floorplan, webicons, infographic, sitemap, android, material_design, lean_mapping, openstack, rack`
+                            if (sanitizedLibrary !== library.toLowerCase()) {
+                                return `Invalid library name "${library}". Use only letters, numbers, underscores, and hyphens.`
                             }
-                            return await res.text()
-                        } catch (error) {
-                            console.error(
-                                `[get_shape_library] Error loading "${library}":`,
-                                error,
-                            )
-                            return `Error loading library "${library}". Please try again.`
-                        }
+
+                            try {
+                                const res = await fetch(
+                                    `${docsBaseUrl}/shape-libraries/${sanitizedLibrary}.md`,
+                                )
+                                if (!res.ok) {
+                                    return `Library "${library}" not found. Available: aws4, azure2, gcp2, alibaba_cloud, cisco19, kubernetes, network, bpmn, flowchart, basic, arrows2, vvd, salesforce, citrix, sap, mscae, atlassian, fluidpower, electrical, pid, cabinets, floorplan, webicons, infographic, sitemap, android, material_design, lean_mapping, openstack, rack`
+                                }
+                                return await res.text()
+                            } catch (error) {
+                                console.error(
+                                    `[get_shape_library] Error loading "${library}":`,
+                                    error,
+                                )
+                                return `Error loading library "${library}". Please try again.`
+                            }
+                        },
                     },
-                },
+                }),
                 get_diagram_type_guide: {
                     description: `Get a detailed layout recipe for a specific diagram type from the Diagram Design System (52 types).
 

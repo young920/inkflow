@@ -2,6 +2,7 @@ import type { MutableRefObject } from "react"
 import { useRef } from "react"
 import type { DiagramOperation } from "@/components/chat/types"
 import type { ValidationState } from "@/components/chat/ValidationCard"
+import { drawioXmlToSpec } from "@/lib/drawio-to-excalidraw"
 import {
     type AddToolOutputFn,
     runPostDisplayValidation,
@@ -69,6 +70,60 @@ export function useDiagramToolHandlers({
 }: UseDiagramToolHandlersParams) {
     // Track validation retry count per tool call
     const validationRetryCountRef = useRef<Map<string, number>>(new Map())
+
+    /**
+     * Self-heal path for mode confusion: the model called a draw.io tool
+     * (display_diagram / add_diagram_page) while the canvas shows the
+     * Excalidraw scene. Converts the mxCell XML into an Excalidraw spec and
+     * renders it through the existing display_excalidraw pipeline — success
+     * is reported on the original tool call so its card turns Complete.
+     * Returns false when conversion is not possible (caller keeps the
+     * guidance error so the model can regenerate as an elements spec).
+     */
+    const renderDrawioXmlOnExcalidraw = async (
+        toolCall: ToolCall,
+        addToolOutput: AddToolOutputFn,
+        placement: "replace" | "append",
+    ): Promise<boolean> => {
+        if (!onDisplayExcalidraw) return false
+        const { xml } = (toolCall.input ?? {}) as { xml?: string }
+        if (!xml || !isMxCellXmlComplete(xml)) return false
+        const spec = drawioXmlToSpec(xml)
+        if (!spec || spec.length === 0) return false
+
+        const error = await onDisplayExcalidraw(
+            JSON.stringify({ elements: spec }),
+            placement === "append" ? "append" : undefined,
+        )
+        if (error) {
+            addToolOutput({
+                tool: toolCall.toolName,
+                toolCallId: toolCall.toolCallId,
+                state: "output-error",
+                errorText: `The canvas is in Excalidraw mode. The draw.io XML was converted but the canvas rejected it: ${error}`,
+            })
+            return true
+        }
+        const shouldEmitSuccess = await runPostDisplayValidation({
+            toolName: toolCall.toolName,
+            toolCallId: toolCall.toolCallId,
+            capture: captureValidationPng,
+            validate: validateDiagram,
+            enableVlmValidation: !!enableVlmValidation,
+            sessionId,
+            retryCounts: validationRetryCountRef.current,
+            onValidationStateChange,
+            addToolOutput,
+        })
+        if (!shouldEmitSuccess) return true
+        addToolOutput({
+            tool: toolCall.toolName,
+            toolCallId: toolCall.toolCallId,
+            output: "Converted the draw.io XML and displayed it on the Excalidraw canvas.",
+        })
+        return true
+    }
+
     const handleToolCall = async (
         { toolCall }: { toolCall: ToolCall },
         addToolOutput: AddToolOutputFn,
@@ -81,6 +136,18 @@ export function useDiagramToolHandlers({
 
         if (toolCall.toolName === "display_diagram") {
             if (canvasMode === "excalidraw") {
+                // A model that copies display_diagram from the conversation
+                // history cannot be corrected by error text (observed: 5
+                // identical wrong calls in a row). Convert its XML and draw
+                // on the Excalidraw canvas instead of burning retries.
+                if (
+                    await renderDrawioXmlOnExcalidraw(
+                        toolCall,
+                        addToolOutput,
+                        "replace",
+                    )
+                )
+                    return
                 addToolOutput({
                     tool: "display_diagram",
                     toolCallId: toolCall.toolCallId,
@@ -117,6 +184,16 @@ export function useDiagramToolHandlers({
             handleAppendDiagram(toolCall, addToolOutput)
         } else if (toolCall.toolName === "add_diagram_page") {
             if (canvasMode === "excalidraw") {
+                // Excalidraw has no pages — a "new page" becomes an
+                // append-beside diagram when the model insists on draw.io.
+                if (
+                    await renderDrawioXmlOnExcalidraw(
+                        toolCall,
+                        addToolOutput,
+                        "append",
+                    )
+                )
+                    return
                 addToolOutput({
                     tool: "add_diagram_page",
                     toolCallId: toolCall.toolCallId,

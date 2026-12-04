@@ -67,7 +67,8 @@ function setup(options: HarnessOptions = {}) {
     const onFetchChart = vi.fn(async (_saveToHistory?: boolean) => currentXml)
     const onExport = vi.fn()
     const onDisplayExcalidraw = vi.fn(
-        async (_sceneJson: string) => excalidrawError,
+        async (_sceneJson: string, _placement?: "replace" | "append") =>
+            excalidrawError,
     )
     const outputs: ToolOutput[] = []
 
@@ -170,13 +171,56 @@ describe("display_diagram", () => {
         expect(h.last().errorText).toContain("canvas is not available")
     })
 
-    it("refuses to run while the canvas is in Excalidraw mode", async () => {
+    it("converts complete draw.io XML to an Excalidraw scene in place", async () => {
+        // A model that copies display_diagram from the conversation history
+        // cannot be corrected by error text (observed: 5 identical wrong
+        // calls). The client converts the XML and renders instead.
+        const h = setup({ canvasMode: "excalidraw" })
+        const placedXml =
+            '<mxCell id="a" value="Start" style="rounded=1;" vertex="1" parent="1"><mxGeometry x="40" y="40" width="120" height="60" as="geometry"/></mxCell>'
+        await h.call("display_diagram", { xml: placedXml })
+
+        expect(h.onDisplayChart).not.toHaveBeenCalled()
+        expect(h.onDisplayExcalidraw).toHaveBeenCalledTimes(1)
+        const sceneJson = h.onDisplayExcalidraw.mock.calls[0][0] as string
+        const scene = JSON.parse(sceneJson)
+        expect(scene.elements[0]).toMatchObject({
+            type: "rectangle",
+            x: 40,
+            y: 40,
+            text: "Start",
+        })
+        expect(h.last().state).toBeUndefined()
+        expect(h.last().output).toContain("Excalidraw")
+    })
+
+    it("falls back to the mode error when the XML cannot be converted", async () => {
+        // COMPLETE_CELLS has no coordinates → unconvertible → the old
+        // "use display_excalidraw" guidance still fires.
         const h = setup({ canvasMode: "excalidraw" })
         await h.call("display_diagram", { xml: COMPLETE_CELLS })
 
         expect(h.last().state).toBe("output-error")
         expect(h.last().errorText).toContain("display_excalidraw")
         expect(h.onDisplayChart).not.toHaveBeenCalled()
+        expect(h.onDisplayExcalidraw).not.toHaveBeenCalled()
+    })
+})
+
+describe("add_diagram_page", () => {
+    it("converts to an Excalidraw append in place when mode is excalidraw", async () => {
+        // Excalidraw has no pages; "new page" becomes append-beside.
+        const h = setup({ canvasMode: "excalidraw" })
+        const placedXml =
+            '<mxCell id="c" value=" Brew" style="ellipse;" vertex="1" parent="1"><mxGeometry x="900" y="40" width="80" height="40" as="geometry"/></mxCell>'
+        await h.call("add_diagram_page", {
+            page_name: "Coffee",
+            xml: placedXml,
+        })
+
+        expect(h.onDisplayExcalidraw).toHaveBeenCalledTimes(1)
+        expect(h.onDisplayExcalidraw.mock.calls[0][1]).toBe("append")
+        expect(h.last().output).toContain("Excalidraw")
     })
 })
 

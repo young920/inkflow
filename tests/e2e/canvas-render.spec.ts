@@ -164,31 +164,19 @@ function toolCallStream(
 }
 
 test.describe("Excalidraw canvas never gets a false completion", () => {
-    test("display_diagram reports an error and the model recovers with display_excalidraw", async ({
+    test("display_diagram on an Excalidraw canvas is converted and rendered in place", async ({
         page,
     }) => {
         let requestCount = 0
         await page.route("**/api/chat", async (route) => {
             requestCount++
-            // First turn: the model wrongly emits draw.io XML. Second turn:
-            // after the client reports the error, the model corrects itself.
-            const body =
-                requestCount === 1
-                    ? toolCallStream("c1", "display_diagram", {
-                          xml: CAT_DIAGRAM_XML,
-                      })
-                    : toolCallStream("c2", "display_excalidraw", {
-                          elements: [
-                              {
-                                  type: "rectangle",
-                                  x: 100,
-                                  y: 100,
-                                  width: 120,
-                                  height: 80,
-                                  id: "box1",
-                              },
-                          ],
-                      })
+            // The model wrongly emits draw.io XML on the Excalidraw canvas.
+            // The client converts it and renders — no error round-trip and
+            // no auto-retry needed (a stubborn model copies the same wrong
+            // tool from history regardless of error text).
+            const body = toolCallStream("c1", "display_diagram", {
+                xml: CAT_DIAGRAM_XML,
+            })
             await route.fulfill({
                 status: 200,
                 contentType: "text/event-stream",
@@ -206,22 +194,18 @@ test.describe("Excalidraw canvas never gets a false completion", () => {
 
         await sendMessage(page, "Draw a cat")
 
-        // The bug being fixed: "Complete" over an empty canvas. The wrong tool
-        // must now surface an error...
-        await expect(page.locator('text="Error"')).toBeVisible({
-            timeout: 20000,
-        })
-        // ...and the first (failed) tool card must never report completion.
-        // Scoped to that card: the auto-retry's display_excalidraw call can
-        // legitimately finish within the same window.
+        // The converted call completes on its own card...
         await expect(
             page.locator('[data-tool-call-id="c1"] >> text="Complete"'),
+        ).toBeVisible({ timeout: 20000 })
+        // ...never an error badge on that card...
+        await expect(
+            page.locator('[data-tool-call-id="c1"] >> text="Error"'),
         ).toHaveCount(0)
+        // ...and no second model round-trip was spent on a correction.
+        expect(requestCount).toBe(1)
 
-        // ...and the automatic retry must actually land on the canvas.
-        await expect(page.locator('text="Complete"')).toBeVisible({
-            timeout: 30000,
-        })
+        // The diagram is actually on the Excalidraw canvas.
         await expect
             .poll(
                 async () =>
@@ -233,7 +217,7 @@ test.describe("Excalidraw canvas never gets a false completion", () => {
                     ),
                 {
                     timeout: 20000,
-                    message: "Excalidraw canvas stayed empty after recovery",
+                    message: "Converted diagram never reached the canvas",
                 },
             )
             .toBeGreaterThan(0)

@@ -164,7 +164,10 @@ export function ToolCallCard({
     }
 
     return (
-        <div className="my-3 rounded-xl border border-border/60 bg-muted/30 overflow-hidden">
+        <div
+            className="my-3 rounded-xl border border-border/60 bg-muted/30 overflow-hidden"
+            data-tool-call-id={callId}
+        >
             <div className="flex items-center justify-between px-4 py-3 bg-muted/50">
                 <div className="flex items-center gap-2">
                     <div className="w-6 h-6 rounded-md bg-primary/10 flex items-center justify-center">

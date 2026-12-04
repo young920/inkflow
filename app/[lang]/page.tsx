@@ -226,7 +226,7 @@ export default function Home() {
                         <div className="h-full rounded-xl overflow-hidden shadow-soft-lg border border-border/30 relative">
                             {/* Live generation feedback on the canvas */}
                             {generationPhase !== "idle" && (
-                                <div className="absolute top-2 left-2 z-50 flex items-center gap-2 rounded-md border border-border/50 bg-background/90 shadow-sm px-3 py-1.5 text-xs text-muted-foreground">
+                                <div className="absolute top-2 left-1/2 -translate-x-1/2 z-50 flex items-center gap-2 rounded-md border border-border/50 bg-background/90 shadow-sm px-3 py-1.5 text-xs text-muted-foreground">
                                     <Loader2 className="h-3.5 w-3.5 animate-spin" />
                                     {generationPhase === "thinking"
                                         ? dict.canvas.aiThinking

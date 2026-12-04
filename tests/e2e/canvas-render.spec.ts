@@ -211,7 +211,12 @@ test.describe("Excalidraw canvas never gets a false completion", () => {
         await expect(page.locator('text="Error"')).toBeVisible({
             timeout: 20000,
         })
-        await expect(page.locator('text="Complete"')).toHaveCount(0)
+        // ...and the first (failed) tool card must never report completion.
+        // Scoped to that card: the auto-retry's display_excalidraw call can
+        // legitimately finish within the same window.
+        await expect(
+            page.locator('[data-tool-call-id="c1"] >> text="Complete"'),
+        ).toHaveCount(0)
 
         // ...and the automatic retry must actually land on the canvas.
         await expect(page.locator('text="Complete"')).toBeVisible({
@@ -229,6 +234,76 @@ test.describe("Excalidraw canvas never gets a false completion", () => {
                 {
                     timeout: 20000,
                     message: "Excalidraw canvas stayed empty after recovery",
+                },
+            )
+            .toBeGreaterThan(0)
+    })
+
+    test("a tool the client cannot execute never spins forever", async ({
+        page,
+    }) => {
+        // Simulates the "stuck generating" bug class: a tool call the client
+        // has no handler for (or whose execution was skipped) used to sit at
+        // "input-available" with a spinning card and no canvas change, while
+        // the model waited for a result that never came. The client must now
+        // answer with an explicit error so the model can recover.
+        let requestCount = 0
+        await page.route("**/api/chat", async (route) => {
+            requestCount++
+            const body =
+                requestCount === 1
+                    ? toolCallStream("c1", "draw_something_imaginary", {
+                          data: "?",
+                      })
+                    : toolCallStream("c2", "display_excalidraw", {
+                          elements: [
+                              {
+                                  type: "rectangle",
+                                  x: 100,
+                                  y: 100,
+                                  width: 120,
+                                  height: 80,
+                                  id: "recovered-box",
+                              },
+                          ],
+                      })
+            await route.fulfill({
+                status: 200,
+                contentType: "text/event-stream",
+                body,
+            })
+        })
+
+        await page.addInitScript(() => {
+            localStorage.setItem("canvas-mode", "excalidraw")
+        })
+        await page.goto("/", { waitUntil: "networkidle" })
+        await page
+            .locator(".excalidraw")
+            .waitFor({ state: "visible", timeout: 30000 })
+
+        await sendMessage(page, "Draw a cat")
+
+        // The unhandled tool surfaces as an error instead of spinning forever...
+        await expect(
+            page.locator('[data-tool-call-id="c1"] >> text="Error"'),
+        ).toBeVisible({ timeout: 20000 })
+        // ...and the model gets the chance to recover on the canvas.
+        await expect(
+            page.locator('[data-tool-call-id="c2"] >> text="Complete"'),
+        ).toBeVisible({ timeout: 30000 })
+        await expect
+            .poll(
+                async () =>
+                    page.evaluate(
+                        () =>
+                            document.querySelectorAll(
+                                ".excalidraw svg rect, .excalidraw svg path",
+                            ).length,
+                    ),
+                {
+                    timeout: 20000,
+                    message: "canvas stayed empty after unknown-tool recovery",
                 },
             )
             .toBeGreaterThan(0)
@@ -337,10 +412,14 @@ test.describe("Canvas draws in real time while the tool input streams", () => {
 
         await sendMessage(page, "Draw two boxes")
 
-        // Phase 1: waiting for the first byte — the canvas says so
-        await expect(page.locator("text=AI is thinking")).toBeVisible({
-            timeout: 3000,
-        })
+        // Phase 1: waiting for the first byte — both the canvas pill and the
+        // chat area narrate it (the chat must not go silent)
+        await expect(
+            page.locator("#drawio-panel").getByText("AI is thinking"),
+        ).toBeVisible({ timeout: 3000 })
+        await expect(
+            page.locator("#chat-panel").getByText("AI is thinking"),
+        ).toBeVisible({ timeout: 3000 })
 
         // Phase 2: cell A is on the canvas while the stream is still open
         // (no Complete badge yet — the tool input hasn't finished)

@@ -76,4 +76,17 @@ describe("getSystemPrompt", () => {
         expect(prompt).toContain("EXCALIDRAW CANVAS MODE")
         expect(prompt).not.toContain("DARK MODE ACTIVE")
     })
+
+    it("requirement clarification rule: one round, structural-only, never blocks a complete request", () => {
+        const prompt = getSystemPrompt("test-model")
+        expect(prompt).toContain("## Requirement Clarification")
+        // Only structurally-ambiguous requests justify questions
+        expect(prompt).toContain("STRUCTURALLY")
+        expect(prompt).toContain("Never ask about stylistic details")
+        // Bounded: one round of 1-3 questions, then draw
+        expect(prompt).toContain("Ask 1-3 concrete questions in ONE round")
+        expect(prompt).toContain("start a second round of questions")
+        // A complete request must not be interrupted
+        expect(prompt).toContain("DO NOT ask anything")
+    })
 })

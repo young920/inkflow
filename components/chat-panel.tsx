@@ -595,6 +595,55 @@ export default function ChatPanel({
         }
     }, [status, setGenerationPhase])
 
+    // A client tool can be left dangling at "input-available" when its
+    // execution never ran — e.g. the stream was interrupted right after the
+    // tool input arrived, or the turn was restored mid-flight. The tool card
+    // then spins forever with no canvas change. When the turn settles,
+    // re-run every tool from the just-finished message that never produced
+    // an output; a wrong-mode call surfaces as an error and the model
+    // self-heals via sendAutomaticallyWhen.
+    const prevStatusRef = useRef(status)
+    const danglingToolRetryRef = useRef<Set<string>>(new Set())
+    useEffect(() => {
+        const wasLive =
+            prevStatusRef.current === "streaming" ||
+            prevStatusRef.current === "submitted"
+        prevStatusRef.current = status
+        const settled = status === "ready" || status === "error"
+        if (!wasLive || !settled) return
+
+        const last = messages[messages.length - 1]
+        if (!last || last.role !== "assistant") return
+        for (const part of last.parts ?? []) {
+            const p = part as unknown as {
+                type?: string
+                state?: string
+                toolCallId?: string
+                input?: unknown
+            }
+            const toolName = p.type?.replace("tool-", "")
+            if (
+                p.type?.startsWith("tool-") &&
+                toolName &&
+                p.state === "input-available" &&
+                p.toolCallId &&
+                !danglingToolRetryRef.current.has(p.toolCallId)
+            ) {
+                danglingToolRetryRef.current.add(p.toolCallId)
+                void handleToolCall(
+                    {
+                        toolCall: {
+                            toolCallId: p.toolCallId,
+                            toolName,
+                            input: p.input,
+                        },
+                    },
+                    addToolOutput,
+                )
+            }
+        }
+    }, [status, messages, handleToolCall, addToolOutput])
+
     // A hung stream (gateway reset half-open, no chunks, no error) would
     // otherwise spin forever with zero feedback — stop it and tell the user.
     // Silence limits are phase-aware: waiting on the model right after a

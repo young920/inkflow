@@ -129,6 +129,15 @@ export function useDiagramToolHandlers({
             handleAddDiagramPage(toolCall, addToolOutput)
         } else if (toolCall.toolName === "display_excalidraw") {
             await handleDisplayExcalidraw(toolCall, addToolOutput)
+        } else {
+            // Unknown tool: without a response the part stays at
+            // "input-available" and its card spins forever.
+            addToolOutput({
+                tool: toolCall.toolName,
+                toolCallId: toolCall.toolCallId,
+                state: "output-error",
+                errorText: `Unknown tool "${toolCall.toolName}". Use one of: display_diagram, edit_diagram, append_diagram, add_diagram_page, display_excalidraw.`,
+            })
         }
     }
 
